@@ -318,7 +318,7 @@ export class ImapProvider {
 
   async draft(input) {
     const headers = await this.compose(input);
-    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body, includeBcc: true });
+    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body, html: input.html, includeBcc: true });
     const folder = await this.specialFolder('Drafts', 'Drafts');
     const client = await this.session();
     await client.command(`APPEND ${imapQuote(folder)} (\\Draft \\Seen)`, { literal: raw });
@@ -327,7 +327,7 @@ export class ImapProvider {
 
   async send(input) {
     const headers = await this.compose(input);
-    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body });
+    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body, html: input.html });
     const { smtp } = this.account;
     await sendSmtp({
       host: smtp.host,

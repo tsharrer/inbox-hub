@@ -127,7 +127,7 @@ export class GmailProvider {
     }
     if (!to) throw new Error('Recipient (to) is required.');
     const from = this.account.displayName ? `${this.account.displayName} <${this.account.email}>` : this.account.email;
-    const raw = buildMessage({ from, to, cc: input.cc, bcc: input.bcc, subject, body: input.body, inReplyTo, references, includeBcc: true });
+    const raw = buildMessage({ from, to, cc: input.cc, bcc: input.bcc, subject, body: input.body, html: input.html, inReplyTo, references, includeBcc: true });
     return { raw: Buffer.from(raw, 'utf8').toString('base64url'), threadId, to, subject };
   }
 

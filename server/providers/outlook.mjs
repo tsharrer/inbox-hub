@@ -155,7 +155,7 @@ export class OutlookProvider {
   message(input) {
     return {
       ...(input.subject ? { subject: input.subject } : {}),
-      body: { contentType: 'Text', content: String(input.body ?? '') },
+      body: input.html ? { contentType: 'HTML', content: String(input.html) } : { contentType: 'Text', content: String(input.body ?? '') },
       ...(input.to ? { toRecipients: toRecipients(input.to) } : {}),
       ...(input.cc ? { ccRecipients: toRecipients(input.cc) } : {}),
       ...(input.bcc ? { bccRecipients: toRecipients(input.bcc) } : {}),
@@ -164,8 +164,8 @@ export class OutlookProvider {
 
   async draft(input) {
     if (input.replyToId) {
-      const draft = await this.api(`/messages/${encodeURIComponent(input.replyToId)}/createReply`, { method: 'POST', body: { comment: String(input.body ?? '') } });
-      const patch = this.message({ ...input, body: undefined });
+      const draft = await this.api(`/messages/${encodeURIComponent(input.replyToId)}/createReply`, { method: 'POST', body: { comment: String(input.body ?? htmlToText(input.html ?? '')) } });
+      const patch = this.message({ ...input, body: undefined, html: undefined });
       delete patch.body;
       if (Object.keys(patch).length) await this.api(`/messages/${draft.id}`, { method: 'PATCH', body: patch });
       return { draft_id: draft.id, thread_id: draft.conversationId, to: input.to || recipients(draft.toRecipients), subject: input.subject || draft.subject };
@@ -177,11 +177,11 @@ export class OutlookProvider {
 
   async send(input) {
     if (input.replyToId) {
-      const message = this.message({ ...input, body: undefined });
+      const message = this.message({ ...input, body: undefined, html: undefined });
       delete message.body;
       await this.api(`/messages/${encodeURIComponent(input.replyToId)}/reply`, {
         method: 'POST',
-        body: { comment: String(input.body ?? ''), ...(Object.keys(message).length ? { message } : {}) },
+        body: { comment: String(input.body ?? htmlToText(input.html ?? '')), ...(Object.keys(message).length ? { message } : {}) },
       });
       return { to: input.to || '(original sender)', subject: input.subject || '(reply)' };
     }

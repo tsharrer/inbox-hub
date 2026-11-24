@@ -110,7 +110,9 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
     cc: { type: 'string', description: 'Cc recipients, comma-separated.' },
     bcc: { type: 'string', description: 'Bcc recipients, comma-separated.' },
     subject: { type: 'string', description: 'Subject. Optional when replying (defaults to "Re: <original>").' },
-    body: { type: 'string', description: 'Plain-text body.' },
+    body: { type: 'string', description: 'Plain-text body (also the fallback when html is given).' },
+    html_body: { type: 'string', description: 'Same as html.' },
+    html: { type: 'string', description: 'Optional HTML version, for designed emails such as reports or dashboards. Use inline styles and tables; no scripts or external CSS. Replies use the plain-text body.' },
     reply_to_message_id: { type: 'string', description: 'Message id (from search results) to reply to, keeping the thread.' },
   };
 
@@ -297,12 +299,12 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
     {
       name: 'draft_email',
       description: 'Save a draft (new message or reply) in the chosen inbox. Nothing is sent; the user reviews it in their mail app. This is the default way to write email.',
-      inputSchema: { type: 'object', properties: composeProps, required: ['account', 'body'] },
+      inputSchema: { type: 'object', properties: composeProps, required: ['account'] },
       handler: async (args) => {
         const config = loadConfig();
         const acct = findAccount(config, args.account);
         const draft = await withProvider(acct, config, (provider) => provider.draft({
-          to: args.to, cc: args.cc, bcc: args.bcc, subject: args.subject, body: args.body, replyToId: args.reply_to_message_id,
+          to: args.to, cc: args.cc, bcc: args.bcc, subject: args.subject, body: args.body, html: args.html ?? args.html_body, replyToId: args.reply_to_message_id,
         }));
         return { account: acct.label, from: acct.email, status: 'draft saved, not sent', ...draft };
       },
@@ -313,7 +315,7 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       inputSchema: {
         type: 'object',
         properties: { ...composeProps, confirm: { type: 'boolean', description: 'Must be true: the user explicitly approved sending this exact email.' } },
-        required: ['account', 'body', 'confirm'],
+        required: ['account', 'confirm'],
       },
       annotations: { destructiveHint: true },
       handler: async (args) => {
@@ -321,7 +323,7 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
         const acct = findAccount(config, args.account);
         checkSend(acct, args);
         const sent = await withProvider(acct, config, (provider) => provider.send({
-          to: args.to, cc: args.cc, bcc: args.bcc, subject: args.subject, body: args.body, replyToId: args.reply_to_message_id,
+          to: args.to, cc: args.cc, bcc: args.bcc, subject: args.subject, body: args.body, html: args.html ?? args.html_body, replyToId: args.reply_to_message_id,
         }));
         return { account: acct.label, from: acct.email, status: 'sent', ...sent };
       },

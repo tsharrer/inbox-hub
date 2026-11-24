@@ -43,6 +43,14 @@ describe('mime', () => {
     assert.equal(parsed.text.replace(/\r\n/g, '\n'), 'Hello\nSee you at 9.\n.\nBye');
   });
 
+  test('builds a multipart/alternative message when html is given', () => {
+    const raw = buildMessage({ from: 'a@x.test', to: 'b@x.test', subject: 'Daily dashboard', html: '<h1>Today</h1><p>3 new &amp; 1 urgent</p>' });
+    assert.match(raw, /^Content-Type: multipart\/alternative; boundary="ih-/m);
+    const parsed = parseMessage(Buffer.from(raw));
+    assert.match(parsed.html, /<h1>Today<\/h1>/);
+    assert.match(parsed.text, /Today\s+3 new & 1 urgent/, 'plain-text fallback is generated');
+  });
+
   test('strips header injection from subjects', () => {
     const raw = buildMessage({ from: 'a@x.test', to: 'b@x.test', subject: 'Hi\r\nBcc: evil@x.test', body: 'x' });
     assert.doesNotMatch(raw, /^Bcc:/m);
@@ -422,7 +430,7 @@ describe('tools', () => {
     config.accounts[0].allowSend = true;
     saveConfig(config);
     await assert.rejects(send.handler({ account: 'Better Monday', to: 'a@x.test', subject: 's', body: 'b' }), /confirm: true/);
-    const sent = await send.handler({ account: 'hello@bm.test', to: 'a@x.test', subject: 's', body: 'b', confirm: true });
+    const sent = await send.handler({ account: 'hello@bm.test', to: 'a@x.test', subject: 's', html_body: '<b>hi</b>', confirm: true });
     assert.equal(sent.status, 'sent');
     const limited = loadConfig();
     limited.accounts[0].sendOnlyTo = ['owner@bm.test'];

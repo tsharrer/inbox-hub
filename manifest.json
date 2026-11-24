@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "inbox-hub",
   "display_name": "Inbox Hub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Connect several email inboxes and their calendars to Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and more.",
   "long_description": "Inbox Hub lets Claude search, read and draft across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
   "author": {

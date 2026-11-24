@@ -18,7 +18,7 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 | `read_email` | Full text of one message, with attachment names |
 | `read_thread` | A whole conversation, oldest first |
 | `calendar_events` | Upcoming events from every connected account's calendar, in time order, labeled by account |
-| `draft_email` | New message or threaded reply saved as a draft in that inbox |
+| `draft_email` | New message or threaded reply saved as a draft in that inbox, plain text or designed HTML |
 | `send_email` | Send, only for inboxes you allowed, and only with explicit confirmation |
 
 Search uses Gmail-style syntax everywhere: `from:ana subject:"roof leak" is:unread newer_than:2d after:2026/11/01 -invoice`. Gmail inboxes also accept every other Gmail operator.
@@ -130,7 +130,7 @@ Inbox Hub has no hardcoded accounts; everything lives in each user's own config.
 ## Development
 
 ```
-npm test        # 28 tests: MIME, query translation, Gmail, Graph, IMAP/SMTP against local mock servers, safety rules, setup page, calendars (ICS, recurrence, CalDAV discovery), MCP stdio
+npm test        # 29 tests: MIME, query translation, Gmail, Graph, IMAP/SMTP against local mock servers, safety rules, setup page, calendars (ICS, recurrence, CalDAV discovery), MCP stdio
 npm run bundle  # build dist/inbox-hub.mcpb for the Claude desktop app
 ```
 
