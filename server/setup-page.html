@@ -87,6 +87,22 @@
     <div id="inboxes"><p class="empty">Loading…</p></div>
   </section>
 
+  <section class="card" aria-labelledby="report-h">
+    <h2 id="report-h">Your daily report</h2>
+    <p class="sub" style="margin:-6px 0 14px">Claude can put together a daily report of everything across your inboxes and calendars. Choose where it goes.</p>
+    <p class="empty" id="report-empty">Connect an inbox first. The report is emailed from one of your inboxes.</p>
+    <form id="form-report" hidden>
+      <div class="grid2">
+        <div><label for="rp-to">Email the report to</label><input id="rp-to" name="sendTo" type="email" placeholder="you@example.com"></div>
+        <div><label for="rp-from">Send it from</label><select id="rp-from" name="from"></select></div>
+      </div>
+      <label class="toggle" style="margin-top:12px;font-weight:400"><input type="checkbox" id="rp-chat" checked> Also show the report here in Claude, where you chat with it</label>
+      <label class="toggle" style="margin-top:6px;font-weight:400"><input type="checkbox" id="rp-lock" checked> Only let this inbox send to that address (recommended)</label>
+      <div class="actions row"><button class="primary" type="submit">Save daily report</button><button type="button" id="rp-off" hidden>Turn off</button></div>
+      <div class="msg" hidden></div>
+    </form>
+  </section>
+
   <section class="card" aria-labelledby="add-h">
     <h2 id="add-h">Add an inbox</h2>
     <p class="sub" style="margin:-6px 0 14px">Add as many inboxes as you like, one at a time. Pick where the email account lives; each takes about two minutes.</p>
@@ -237,7 +253,7 @@
       <li>"What's on my calendar this week across all my businesses?"</li>
       <li>"Draft a reply to the newest quote request."</li>
     </ul>
-    <p class="sub" style="margin-top:10px;font-size:14px">Claude saves drafts in the right inbox for you to review. It can only send from an inbox you switch to "Claude may send", and even then only after you approve each email.</p>
+    <p class="sub" style="margin-top:10px;font-size:14px">Claude saves drafts in the right inbox for you to review. It can only send from an inbox you switch to "Claude may send", and even then only after you approve each email. Your daily report goes only where you chose under Your daily report.</p>
   </section>
 
   <footer>
@@ -360,6 +376,48 @@
     });
   }
 
+  function reportText(r) {
+    if (!r) return 'No daily report set yet.';
+    if (r.problem) return r.problem;
+    return 'Your daily report is emailed to ' + r.send_to + ' from ' + r.from_inbox + (r.show_in_chat ? ', and also shown here in Claude.' : '. It is not shown in Claude.');
+  }
+
+  function renderReport() {
+    var form = document.getElementById('form-report');
+    var has = state.inboxes.length > 0;
+    document.getElementById('report-empty').hidden = has;
+    form.hidden = !has;
+    if (!has) return;
+    var select = document.getElementById('rp-from');
+    var r = state.daily_report;
+    select.textContent = '';
+    state.inboxes.forEach(function (inbox) {
+      var option = el('option', { value: inbox.label, text: inbox.label + ' (' + inbox.email + ')' });
+      if (r && r.from_inbox === inbox.label) option.selected = true;
+      select.appendChild(option);
+    });
+    if (r) {
+      document.getElementById('rp-to').value = r.send_to;
+      document.getElementById('rp-chat').checked = r.show_in_chat;
+    }
+    document.getElementById('rp-off').hidden = !r;
+    show(form, r && !r.problem ? 'ok' : 'info', reportText(r));
+  }
+
+  document.getElementById('form-report').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var to = document.getElementById('rp-to').value.trim();
+    if (!to) { show(form, 'bad', 'Type the email address that should receive the report.'); return; }
+    busy(form, true, 'Saving…');
+    api('/api/report', { sendTo: to, from: document.getElementById('rp-from').value, showInChat: document.getElementById('rp-chat').checked, lock: document.getElementById('rp-lock').checked })
+      .then(refresh).catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
+  });
+  document.getElementById('rp-off').addEventListener('click', function () {
+    api('/api/report', { sendTo: '' }).then(function () { document.getElementById('rp-to').value = ''; return refresh(); })
+      .catch(function (e) { show(document.getElementById('form-report'), 'bad', e.message); });
+  });
+
   function renderPanels() {
     document.getElementById('google-signin').hidden = !state.google_ready;
     document.getElementById('ms-setup').hidden = state.microsoft_ready;
@@ -371,6 +429,7 @@
       state = data;
       document.getElementById('cfg').textContent = data.config_file ? ' (' + data.config_file + ')' : '';
       renderInboxes();
+      renderReport();
       renderPanels();
     }).catch(function (e) {
       document.getElementById('inboxes').textContent = e.message + ' Ask Claude to open Inbox Hub setup again.';

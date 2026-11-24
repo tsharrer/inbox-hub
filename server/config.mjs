@@ -78,3 +78,16 @@ export function publicAccount(account) {
     ...(account.sendOnlyTo?.length ? { send_only_to: account.sendOnlyTo } : {}),
   };
 }
+
+// Where the user's daily report (briefing / dashboard) goes, chosen on the setup page.
+export function publicDailyReport(config) {
+  const r = config.dailyReport;
+  if (!r?.sendTo) return null;
+  const from = config.accounts.find((a) => a.id === r.fromInbox);
+  return {
+    send_to: r.sendTo,
+    from_inbox: from ? from.label : null,
+    show_in_chat: r.showInChat !== false,
+    ...(from ? {} : { problem: 'The inbox chosen to send the daily report is no longer connected. Pick another on the setup page.' }),
+  };
+}

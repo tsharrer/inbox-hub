@@ -1,7 +1,7 @@
 // The tools Claude sees. Every result carries the inbox label so briefings can say
 // which business an email belongs to.
 
-import { loadConfig, publicAccount, saveConfig, selectAccounts, findAccount, configPath } from './config.mjs';
+import { loadConfig, publicAccount, publicDailyReport, saveConfig, selectAccounts, findAccount, configPath } from './config.mjs';
 import { GmailProvider } from './providers/gmail.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { OutlookProvider } from './providers/outlook.mjs';
@@ -133,12 +133,12 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
     },
     {
       name: 'list_inboxes',
-      description: 'List the connected email inboxes (label, address, provider, whether sending is allowed).',
+      description: 'List the connected email inboxes (label, address, provider, whether sending is allowed) and the user\'s daily report settings. daily_report (when set) says where the user wants their daily report, briefing or dashboard: email it to send_to from the from_inbox inbox, and when show_in_chat is true also show the same report in the chat where you are working.',
       inputSchema: { type: 'object', properties: {} },
       annotations: { readOnlyHint: true },
       handler: async () => {
         const config = loadConfig();
-        return { inboxes: config.accounts.map(publicAccount), config_file: configPath() };
+        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), config_file: configPath() };
       },
     },
     {

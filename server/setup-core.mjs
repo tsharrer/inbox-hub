@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { findAccount, loadConfig, publicAccount, saveConfig, slugify } from './config.mjs';
+import { findAccount, loadConfig, publicAccount, publicDailyReport, saveConfig, slugify } from './config.mjs';
 import { GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL } from './providers/gmail.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
@@ -65,6 +65,7 @@ export function setupStatus() {
   const config = loadConfig();
   return {
     inboxes: config.accounts.map(publicAccount),
+    daily_report: publicDailyReport(config),
     google_ready: Boolean(config.oauthClients.google?.clientId || process.env.INBOX_HUB_GOOGLE_CLIENT_ID),
     microsoft_ready: Boolean(config.oauthClients.microsoft?.clientId || process.env.INBOX_HUB_MICROSOFT_CLIENT_ID),
   };
@@ -289,6 +290,28 @@ export function setAllowSend(key, allow, onlyTo) {
   }
   saveConfig(config);
   return publicAccount(account);
+}
+
+// The daily report: which address receives it, which inbox sends it, and whether
+// Claude also shows it in the chat. Saving turns on sending for that inbox and, unless
+// lock is false, limits that inbox to sending only to this address.
+export function setDailyReport({ sendTo, from, showInChat = true, lock = true } = {}) {
+  const config = loadConfig();
+  const address = String(sendTo ?? '').trim();
+  if (!address) {
+    delete config.dailyReport;
+    saveConfig(config);
+    return { daily_report: null };
+  }
+  if (!/^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/.test(address)) throw new Error(`Not an email address: ${address}`);
+  if (!config.accounts.length) throw new Error('Connect an inbox first; the daily report is sent from one of your inboxes.');
+  const account = from ? findAccount(config, from) : config.accounts[0];
+  account.allowSend = true;
+  if (lock) account.sendOnlyTo = [address];
+  else if (account.sendOnlyTo?.length && !account.sendOnlyTo.some((a) => a.toLowerCase() === address.toLowerCase())) account.sendOnlyTo.push(address);
+  config.dailyReport = { sendTo: address, fromInbox: account.id, showInChat: showInChat !== false };
+  saveConfig(config);
+  return { daily_report: publicDailyReport(config), inbox: publicAccount(account) };
 }
 
 export function renameInbox(key, label) {

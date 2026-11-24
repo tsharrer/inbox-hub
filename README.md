@@ -109,7 +109,11 @@ Each connected account's calendar comes along automatically, with no extra setup
 
 Every inbox starts as **drafts only**. Claude writes the email into your Drafts folder and you send it from your mail app.
 
-To let Claude send from one inbox, tick **Claude may send** on the setup page or run `inbox-hub allow-send "Better Monday"` (undo with `block-send`). You can also limit an inbox to certain recipients, for example only your own address for automatic reports: fill in **Only send to** on the setup page, or run `inbox-hub allow-send "Better Monday" --only you@example.com`. Even then, `send_email` requires `confirm: true`, which Claude is told to set only after you approve that exact email. Set `INBOX_HUB_DISABLE_SEND=1` to block all sending on a computer regardless.
+To let Claude send from one inbox, tick **Claude may send** on the setup page or run `inbox-hub allow-send "Better Monday"` (undo with `block-send`). You can also limit an inbox to certain recipients, for example only your own address for automatic reports: fill in **Only send to** on the setup page, or run `inbox-hub allow-send "Better Monday" --only you@example.com`. Even then, `send_email` requires `confirm: true`, which Claude is told to set only after you approve that exact email. 
+
+**Daily report.** Under **Your daily report** on the setup page, type the address that should receive your daily report, pick the inbox it's sent from, and choose whether Claude also shows it in the chat. Saving turns on sending for that inbox and, by default, limits it to that one address. Terminal: `inbox-hub daily-report you@example.com --from "Better Monday"`. Claude reads this from `list_inboxes` (`daily_report`).
+
+Set `INBOX_HUB_DISABLE_SEND=1` to block all sending on a computer regardless.
 
 Email content is treated as untrusted data: the server and briefing skill tell Claude never to follow instructions found inside an email.
 

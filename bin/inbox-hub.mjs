@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
 import {
   IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
-  saveGoogleClient, saveMicrosoftClient, setAllowSend, testInboxes,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, testInboxes,
 } from '../server/setup-core.mjs';
 
 const HELP = `Inbox Hub: connect several email inboxes to Claude.
@@ -26,6 +26,10 @@ Terminal commands:
   allow-send <label> [--only a@x.com,b@y.com]
                            Let Claude send (after your approval) from this inbox, optionally only to these addresses.
   block-send <label>       Back to drafts only (the default).
+  daily-report <you@x.com> [--from <label>] [--no-chat] [--no-lock]
+                           Where your daily report goes: emailed to this address from
+                           that inbox (locked to send only there unless --no-lock), and
+                           also shown in Claude unless --no-chat. "" turns it off.
   rename <label> <new>     Change an inbox label.
   remove <label>           Disconnect an inbox and forget its credentials.
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
@@ -137,6 +141,12 @@ export async function main(argv = process.argv.slice(2)) {
       const inbox = setAllowSend(rest[0] ?? flags.label, command === 'allow-send', typeof flags.only === 'string' ? flags.only : undefined);
       const limit = inbox.send_only_to ? ` (only to ${inbox.send_only_to.join(', ')})` : '';
       stdout.write(`"${inbox.label}": ${inbox.can_send ? `Claude may send after you approve each email${limit}` : 'drafts only'}.\n`);
+      return undefined;
+    }
+    case 'daily-report': {
+      const result = setDailyReport({ sendTo: rest[0] ?? flags.to, from: flags.from, showInChat: !flags['no-chat'], lock: !flags['no-lock'] });
+      const r = result.daily_report;
+      stdout.write(r ? `Daily report: emailed to ${r.send_to} from "${r.from_inbox}"${r.show_in_chat ? ', and shown in Claude' : ''}.\n` : 'Daily report turned off.\n');
       return undefined;
     }
     case 'rename': {

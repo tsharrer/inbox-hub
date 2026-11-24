@@ -565,6 +565,17 @@ describe('setup page', () => {
     assert.deepEqual((await (await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: 'me@zoho.test, boss@x.test' })).json()).send_only_to, ['me@zoho.test', 'boss@x.test']);
     assert.equal((await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: 'not-an-email' })).status, 400);
     assert.equal((await (await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: '' })).json()).send_only_to, undefined);
+
+    // Daily report: recipient, sending inbox, chat copy; locks the inbox to that address.
+    assert.equal((await post('/api/report', { sendTo: 'nope', from: 'CueFlow' })).status, 400);
+    const report = await (await post('/api/report', { sendTo: 'owner@x.test', from: 'CueFlow', showInChat: true, lock: true })).json();
+    assert.deepEqual(report.daily_report, { send_to: 'owner@x.test', from_inbox: 'CueFlow', show_in_chat: true });
+    assert.deepEqual(report.inbox.send_only_to, ['owner@x.test']);
+    assert.equal(report.inbox.can_send, true);
+    const listed = await createTools().find((t) => t.name === 'list_inboxes').handler({});
+    assert.equal(listed.daily_report.send_to, 'owner@x.test');
+    assert.equal((await (await post('/api/report', { sendTo: '' })).json()).daily_report, null);
+
     assert.equal((await (await post('/api/rename', { label: 'CueFlow', newLabel: 'CueFlow Support' })).json()).label, 'CueFlow Support');
     await post('/api/remove', { label: 'CueFlow Support' });
     assert.equal(loadConfig().accounts.length, 0);
