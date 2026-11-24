@@ -89,7 +89,7 @@
 
   <section class="card" aria-labelledby="add-h">
     <h2 id="add-h">Add an inbox</h2>
-    <p class="sub" style="margin:-6px 0 14px">Pick where the email account lives. Each inbox takes about two minutes.</p>
+    <p class="sub" style="margin:-6px 0 14px">Add as many inboxes as you like, one at a time. Pick where the email account lives; each takes about two minutes.</p>
     <div class="choices" role="group" aria-label="Email provider">
       <button class="choice" data-choice="google" aria-pressed="false"><strong>Gmail or Google Workspace</strong><span>@gmail.com or your own domain on Google</span></button>
       <button class="choice" data-choice="microsoft" aria-pressed="false"><strong>Outlook or Microsoft 365</strong><span>Outlook.com, Hotmail, or business Microsoft 365</span></button>
@@ -390,8 +390,9 @@
       data.preset = presetFor();
       busy(form, true, 'Checking the login…');
       api('/api/imap', data).then(function (result) {
-        show(form, 'ok', (result.status === 'updated' ? 'Updated ' : 'Connected ') + result.inbox.label + ' (' + result.inbox.email + ').');
-        form.querySelector('input[type=password]').value = '';
+        form.reset();
+        show(form, 'ok', (result.status === 'updated' ? 'Updated ' : 'Connected ') + result.inbox.label + ' (' + result.inbox.email + '). It\'s listed under Your inboxes. To add another, fill in the form again.');
+        form.querySelector('input[name=label]').focus();
         return refresh();
       }).catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
     });
@@ -428,7 +429,8 @@
           })();
         });
       }).then(function (result) {
-        show(form, 'ok', 'Connected ' + result.inbox.label + ' (' + result.inbox.email + ').');
+        form.reset();
+        show(form, 'ok', 'Connected ' + result.inbox.label + ' (' + result.inbox.email + '). To add another, fill in the form again.');
         return refresh();
       }).catch(function (e) {
         if (popup && !popup.closed && popup.location.href === 'about:blank') popup.close();

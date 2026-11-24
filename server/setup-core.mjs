@@ -247,9 +247,9 @@ export async function connectImap({
   try {
     await probe.session();
   } catch (error) {
-    throw new Error(/LOGIN|AUTH/i.test(error.message)
-      ? 'The mail server rejected that email and password. For Gmail, iCloud, Yahoo and Zoho use an app password, not your normal password.'
-      : `Could not reach ${imap.host}: ${error.message}`);
+    if (!/LOGIN|AUTH/i.test(error.message)) throw new Error(`Could not reach ${imap.host}: ${error.message}`);
+    const reason = error.message.replace(/^IMAP LOGIN failed:\s*/i, '').replace(/^NO\s*/i, '').trim();
+    throw new Error(`The mail server rejected that email and password${reason ? ` ("${reason}")` : ''}. For Gmail, iCloud, Yahoo and Zoho use an app password, not your normal password.`);
   } finally {
     await probe.close();
   }
