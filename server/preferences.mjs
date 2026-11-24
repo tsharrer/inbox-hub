@@ -2,7 +2,7 @@
 // Kept with the inboxes in accounts.json and included in export, so a hosted copy has them too.
 
 import { loadConfig, saveConfig } from './config.mjs';
-import { normalizeVips } from './chief.mjs';
+import { normalizeVips, validTimeZone } from './chief.mjs';
 
 // People whose email always matters (clients, partners, family). Full addresses or
 // whole domains. Used by vip_email and to keep them out of the noise report.
@@ -45,4 +45,15 @@ export function setSnippet({ name, text }) {
   if (snippets.length) config.snippets = snippets; else delete config.snippets;
   saveConfig(config);
   return { snippets: snippets.map((s) => s.name) };
+}
+
+// The owner's time zone (IANA name such as America/Chicago), so calendar times read
+// right on a hosted server that runs in UTC. Empty clears it.
+export function setTimeZone(zone) {
+  const config = loadConfig();
+  const value = String(zone ?? '').trim();
+  if (value && !validTimeZone(value)) throw new Error(`"${value}" is not a time zone. Use a name like America/Chicago.`);
+  if (value) config.timeZone = value; else delete config.timeZone;
+  saveConfig(config);
+  return { time_zone: value || null };
 }

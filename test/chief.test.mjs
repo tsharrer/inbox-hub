@@ -181,3 +181,30 @@ describe('chief tools', () => {
     assert.equal(result.senders[0].never_opened, true);
   });
 });
+
+describe('time zone', () => {
+  test('calendar times use the asked zone, then the saved one, then the server setting', async () => {
+    const { setTimeZone } = await import('../server/preferences.mjs');
+    const { pickTimeZone } = await import('../server/chief.mjs');
+    assert.equal(pickTimeZone('Not/AZone', undefined, 'America/Chicago'), 'America/Chicago');
+    assert.throws(() => setTimeZone('Mars/Base'), /not a time zone/);
+    setTimeZone('America/Chicago');
+    assert.equal(loadConfig().timeZone, 'America/Chicago');
+    assert.equal(JSON.parse(Buffer.from(exportInboxes().value, 'base64').toString()).timeZone, 'America/Chicago');
+    const calendarFetch = async (url) => {
+      const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (new URL(url).hostname === 'oauth2.googleapis.com') return ok({ access_token: 'at', expires_in: 3600 });
+      return ok({ items: [{ id: 'e1', summary: 'Walkthrough', start: { dateTime: '2026-11-25T15:00:00Z' }, end: { dateTime: '2026-11-25T16:00:00Z' } }] });
+    };
+    const tools = createTools({ fetchImpl: calendarFetch, now: () => NOW, env: { INBOX_HUB_TIME_ZONE: 'UTC' }, openSetup: false });
+    const cal = tools.find((t) => t.name === 'calendar_events');
+    const saved = await cal.handler({});
+    assert.equal(saved.time_zone, 'America/Chicago');
+    assert.match(saved.events[0].when, /9:00/);
+    const asked = await cal.handler({ time_zone: 'America/New_York' });
+    assert.match(asked.events[0].when, /10:00/);
+    await assert.rejects(async () => cal.handler({ time_zone: 'Nope/Nope' }), /not a time zone/);
+    setTimeZone('');
+    assert.equal(loadConfig().timeZone, undefined);
+  });
+});

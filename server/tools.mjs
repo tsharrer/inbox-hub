@@ -6,7 +6,7 @@ import { GmailProvider } from './providers/gmail.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { OutlookProvider } from './providers/outlook.mjs';
 import { addressList, bareAddress } from './mime.mjs';
-import { emailsIn, findFollowUps, looksAutomated, noiseSummary, vipMatch } from './chief.mjs';
+import { emailsIn, findFollowUps, looksAutomated, noiseSummary, pickTimeZone, validTimeZone, vipMatch } from './chief.mjs';
 import { setRules, setSnippet, setVips } from './preferences.mjs';
 
 const MAX_BODY_CHARS = 20_000;
@@ -176,7 +176,7 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       annotations: { readOnlyHint: true },
       handler: async () => {
         const config = loadConfig();
-        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), vips: config.vips ?? [], house_rules: config.rules ?? [], snippets: config.snippets ?? [], config_file: configPath() };
+        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), vips: config.vips ?? [], house_rules: config.rules ?? [], snippets: config.snippets ?? [], time_zone: pickTimeZone(config.timeZone, env.INBOX_HUB_TIME_ZONE), config_file: configPath() };
       },
     },
     {
@@ -289,12 +289,14 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
           days: { type: 'number', description: 'How many days ahead from start (default 7).' },
           start: { type: 'string', description: 'Start date/time, ISO 8601 (default: now). Use the start of today for "today".' },
           end: { type: 'string', description: 'End date/time, ISO 8601. Overrides days.' },
+          time_zone: { type: 'string', description: 'Show times in this time zone, e.g. America/Chicago (default: the owner\'s saved time zone).' },
         },
       },
       annotations: { readOnlyHint: true },
-      handler: async ({ account, days = 7, start, end }) => {
+      handler: async ({ account, days = 7, start, end, time_zone: askedZone }) => {
         const config = loadConfig();
         requireAccounts(config);
+        if (askedZone && !validTimeZone(askedZone)) throw new Error(`"${askedZone}" is not a time zone. Use a name like America/Chicago.`);
         const from = start ? new Date(start) : now();
         const to = end ? new Date(end) : new Date(from.getTime() + Number(days) * 86400e3);
         if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) throw new Error('Give a valid start and end (ISO 8601), end after start.');
@@ -303,7 +305,7 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
           withProvider(acct, config, (provider) => provider.events({ from, to }))));
         const events = [];
         const errors = [];
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const zone = pickTimeZone(askedZone, config.timeZone, env.INBOX_HUB_TIME_ZONE);
         const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
         settled.forEach((result, index) => {

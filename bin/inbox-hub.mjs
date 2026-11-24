@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
 import {
   IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
-  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setVips, testInboxes,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setTimeZone, setVips, testInboxes,
 } from '../server/setup-core.mjs';
 
 const HELP = `Inbox Hub: connect several email inboxes to Claude.
@@ -33,6 +33,9 @@ Terminal commands:
   vips [a@x.com @client.com ...]
                            Set the people (or whole domains) whose email always matters.
                            No arguments shows the list; "" clears it.
+  timezone [America/Chicago]
+                           The time zone calendar times are shown in (set automatically
+                           by the setup page). No argument shows it; "" clears it.
   rename <label> <new>     Change an inbox label.
   remove <label>           Disconnect an inbox and forget its credentials.
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
@@ -157,6 +160,11 @@ export async function main(argv = process.argv.slice(2)) {
       stdout.write(result.vips.length ? `VIPs: ${result.vips.join(', ')}\n` : 'No VIPs set.\n');
       return undefined;
     }
+    case 'timezone': {
+      const zone = rest.length ? setTimeZone(rest[0]).time_zone : loadConfig().timeZone ?? null;
+      stdout.write(zone ? `Time zone: ${zone}\n` : 'No time zone saved; using this computer\'s.\n');
+      return undefined;
+    }
     case 'rename': {
       const inbox = renameInbox(rest[0], rest[1]);
       stdout.write(`Renamed to "${inbox.label}".\n`);
@@ -173,7 +181,7 @@ export async function main(argv = process.argv.slice(2)) {
       const only = rest.length ? rest.map((key) => findAccount(config, key)) : config.accounts;
       process.stderr.write('This value contains your inbox credentials. Store it only as a secret.\n');
       const dailyReport = config.dailyReport && only.some((a) => a.id === config.dailyReport.fromInbox) ? { dailyReport: config.dailyReport } : {};
-      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}) })).toString('base64')}\n`);
+      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}) })).toString('base64')}\n`);
       return undefined;
     }
     case 'where':

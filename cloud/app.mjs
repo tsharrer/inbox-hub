@@ -94,7 +94,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
     globalThis.process ??= { env: {} };
     process.env.INBOX_HUB_ACCOUNTS = accounts ?? '';
     process.env.INBOX_HUB_HOME = '/nonexistent/inbox-hub-cloud';
-    const tools = createTools({ connect, fetchImpl, now, env: { INBOX_HUB_DISABLE_SEND: env.INBOX_HUB_DISABLE_SEND }, openSetup: false })
+    const tools = createTools({ connect, fetchImpl, now, env: { INBOX_HUB_DISABLE_SEND: env.INBOX_HUB_DISABLE_SEND, INBOX_HUB_TIME_ZONE: env.INBOX_HUB_TIME_ZONE }, openSetup: false })
       .filter((t) => !LOCAL_ONLY.has(t.name));
     const listInboxes = tools.find((t) => t.name === 'list_inboxes');
     const original = listInboxes.handler;

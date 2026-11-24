@@ -490,6 +490,13 @@
 
   function renderChief() {
     document.getElementById('chief-card').hidden = !state.inboxes.length;
+    // Save this computer's time zone once, so a hosted copy shows calendar times right.
+    var browserZone = '';
+    try { browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    if (state.inboxes.length && !state.time_zone && browserZone && !renderChief.savedZone) {
+      renderChief.savedZone = true;
+      api('/api/timezone', { timeZone: browserZone }).then(refresh).catch(function () {});
+    }
     var vips = document.getElementById('cs-vips');
     var rules = document.getElementById('cs-rules');
     if (document.activeElement !== vips) vips.value = (state.vips || []).join('\n');
