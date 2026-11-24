@@ -1,0 +1,562 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { saveConfig, loadConfig } from '../server/config.mjs';
+import { buildMessage, decodeHeaderValue, parseMessage } from '../server/mime.mjs';
+import { toImapSearch } from '../server/query.mjs';
+import { GmailProvider } from '../server/providers/gmail.mjs';
+import { ImapProvider } from '../server/providers/imap.mjs';
+import { OutlookProvider } from '../server/providers/outlook.mjs';
+import { sendSmtp } from '../server/providers/smtp.mjs';
+import { createTools } from '../server/tools.mjs';
+import { connectImap } from '../server/setup-core.mjs';
+import { startSetupServer } from '../server/setup-ui.mjs';
+
+const home = mkdtempSync(join(tmpdir(), 'inbox-hub-test-'));
+process.env.INBOX_HUB_HOME = home;
+after(() => rmSync(home, { recursive: true, force: true }));
+
+function json(status, body) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+// ---------------------------------------------------------------- MIME / query
+
+describe('mime', () => {
+  test('builds and parses a UTF-8 message round trip', () => {
+    const raw = buildMessage({
+      from: 'Shop <owner@shop.test>', to: 'a@x.test, b@x.test', cc: 'c@x.test', bcc: 'hidden@x.test',
+      subject: 'Café booking ✓', body: 'Hello\nSee you at 9.\n.\nBye', inReplyTo: '<orig@x>', references: '<orig@x>',
+    });
+    assert.doesNotMatch(raw, /hidden@x\.test/, 'Bcc is not written unless asked');
+    const parsed = parseMessage(Buffer.from(raw));
+    assert.equal(parsed.headers.subject, 'Café booking ✓');
+    assert.equal(parsed.headers['in-reply-to'], '<orig@x>');
+    assert.equal(parsed.text.replace(/\r\n/g, '\n'), 'Hello\nSee you at 9.\n.\nBye');
+  });
+
+  test('strips header injection from subjects', () => {
+    const raw = buildMessage({ from: 'a@x.test', to: 'b@x.test', subject: 'Hi\r\nBcc: evil@x.test', body: 'x' });
+    assert.doesNotMatch(raw, /^Bcc:/m);
+  });
+
+  test('parses multipart with quoted-printable, html and an attachment', () => {
+    const raw = [
+      'From: =?ISO-8859-1?Q?Jos=E9?= <jose@x.test>',
+      'Subject: =?UTF-8?B?UXVvdGUgcmVxdWVzdA==?=',
+      'Content-Type: multipart/mixed; boundary="b1"',
+      '',
+      '--b1',
+      'Content-Type: multipart/alternative; boundary="b2"',
+      '',
+      '--b2',
+      'Content-Type: text/plain; charset=utf-8',
+      'Content-Transfer-Encoding: quoted-printable',
+      '',
+      'Need a roof quote =E2=80=94 tomorrow?=',
+      ' Thanks',
+      '--b2',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      '<p>Need a roof quote</p>',
+      '--b2--',
+      '--b1',
+      'Content-Type: application/pdf; name="photo.pdf"',
+      'Content-Disposition: attachment; filename="photo.pdf"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      'JVBERi0=',
+      '--b1--',
+      '',
+    ].join('\r\n');
+    const parsed = parseMessage(raw);
+    assert.equal(parsed.headers.from, 'José <jose@x.test>');
+    assert.equal(parsed.headers.subject, 'Quote request');
+    assert.equal(parsed.text.trim(), 'Need a roof quote — tomorrow? Thanks');
+    assert.match(parsed.html, /<p>Need a roof quote/);
+    assert.deepEqual(parsed.attachments, [{ filename: 'photo.pdf', mime_type: 'application/pdf' }]);
+  });
+
+  test('decodes adjacent encoded words without the gap', () => {
+    assert.equal(decodeHeaderValue('=?UTF-8?Q?Hello?= =?UTF-8?Q?_World?='), 'Hello World');
+  });
+});
+
+describe('query', () => {
+  test('translates the shared syntax to IMAP SEARCH', () => {
+    const now = new Date('2026-11-24T12:00:00Z');
+    const result = toImapSearch('from:ana subject:"roof leak" is:unread newer_than:2d -invoice has:attachment', now);
+    assert.deepEqual(result.criteria, ['FROM "ana"', 'SUBJECT "roof leak"', 'UNSEEN', 'SINCE 22-Nov-2026', 'NOT TEXT "invoice"']);
+    assert.equal(result.since.toISOString(), '2026-11-22T12:00:00.000Z');
+    assert.deepEqual(result.unsupported, ['has:attachment']);
+    assert.deepEqual(toImapSearch('').criteria, ['ALL']);
+    assert.deepEqual(toImapSearch('subject:"a\r\nA9 DELETE INBOX"').criteria, ['SUBJECT "a A9 DELETE INBOX"'], 'no command injection');
+  });
+
+  test('translates the shared syntax for Microsoft Graph', () => {
+    const now = new Date('2026-11-24T12:00:00Z');
+    const { search, filters } = OutlookProvider.translate('from:bob roof is:unread newer_than:6h', now);
+    assert.equal(search, 'from:bob roof');
+    assert.equal(filters.unread, true);
+    assert.equal(filters.since.toISOString(), '2026-11-24T06:00:00.000Z');
+  });
+});
+
+// ---------------------------------------------------------------- Gmail
+
+function fakeGmail({ failToken = false } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const u = new URL(url);
+    if (u.hostname === 'oauth2.googleapis.com') {
+      return failToken ? json(400, { error: 'invalid_grant' }) : json(200, { access_token: 'at', expires_in: 3600 });
+    }
+    const path = u.pathname.replace('/gmail/v1/users/me', '');
+    if (path === '/messages' && (options.method ?? 'GET') === 'GET') return json(200, { messages: [{ id: 'm1' }, { id: 'm2' }] });
+    if (path === '/messages/m1' || path === '/messages/m2') {
+      const id = path.split('/').pop();
+      const body = Buffer.from(`Body of ${id}`).toString('base64url');
+      return json(200, {
+        id, threadId: 't1', labelIds: id === 'm1' ? ['INBOX', 'UNREAD'] : ['INBOX'],
+        internalDate: id === 'm1' ? '1795000000000' : '1794000000000', snippet: 'Hi &amp; hello',
+        payload: {
+          mimeType: 'multipart/mixed',
+          headers: [
+            { name: 'From', value: 'Ana <ana@x.test>' }, { name: 'To', value: 'me@shop.test' },
+            { name: 'Subject', value: 'Quote' }, { name: 'Message-ID', value: `<${id}@x.test>` },
+          ],
+          parts: [{ mimeType: 'text/plain', body: { data: body } }, { mimeType: 'image/png', filename: 'a.png', body: { size: 10 } }],
+        },
+      });
+    }
+    if (path === '/threads/t1') return json(200, { messages: [{ id: 'm2' }, { id: 'm1' }] });
+    if (path === '/drafts') return json(200, { id: 'd1', message: { id: 'm9', threadId: 't1' } });
+    if (path === '/messages/send') return json(200, { id: 'm10', threadId: 't1' });
+    return json(404, { error: { message: `unexpected ${path}` } });
+  };
+  return { fetchImpl, calls };
+}
+
+describe('gmail provider', () => {
+  const account = { id: 'bm', label: 'Better Monday', email: 'me@shop.test', provider: 'gmail', refreshToken: 'rt' };
+  const client = { clientId: 'cid', clientSecret: 'cs' };
+
+  test('search, read and thread', async () => {
+    const { fetchImpl, calls } = fakeGmail();
+    const gmail = new GmailProvider(account, client, { fetchImpl });
+    const results = await gmail.search({ query: 'is:unread', maxResults: 5 });
+    assert.equal(results.length, 2);
+    assert.equal(results[0].unread, true);
+    assert.equal(results[0].snippet, 'Hi & hello');
+    assert.match(calls[1].url, /q=is%3Aunread/);
+    const message = await gmail.read({ id: 'm1' });
+    assert.equal(message.body, 'Body of m1');
+    assert.deepEqual(message.attachments, [{ filename: 'a.png', mime_type: 'image/png', size: 10 }]);
+    const thread = await gmail.thread({ id: 'm1' });
+    assert.deepEqual(thread.map((m) => m.id), ['m2', 'm1']);
+    assert.equal(calls.filter((c) => c.url.includes('oauth2')).length, 1, 'access token is cached');
+  });
+
+  test('reply drafts keep the thread and quote headers', async () => {
+    const { fetchImpl, calls } = fakeGmail();
+    const gmail = new GmailProvider({ ...account, displayName: 'Better Monday' }, client, { fetchImpl });
+    const draft = await gmail.draft({ replyToId: 'm1', body: 'Thanks Ana!' });
+    assert.equal(draft.draft_id, 'd1');
+    const sent = JSON.parse(calls.at(-1).options.body);
+    assert.equal(sent.message.threadId, 't1');
+    const raw = Buffer.from(sent.message.raw, 'base64url').toString('utf8');
+    assert.match(raw, /^From: Better Monday <me@shop\.test>/m);
+    assert.match(raw, /^To: Ana <ana@x\.test>/m);
+    assert.match(raw, /^Subject: Re: Quote/m);
+    assert.match(raw, /^In-Reply-To: <m1@x\.test>/m);
+  });
+});
+
+// ---------------------------------------------------------------- Outlook
+
+describe('outlook provider', () => {
+  test('rotates refresh tokens, searches and drafts replies', async () => {
+    const calls = [];
+    const fetchImpl = async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      if (String(url).includes('login.microsoftonline.com')) return json(200, { access_token: 'at', refresh_token: 'rt2', expires_in: 3600 });
+      const u = new URL(url);
+      if (u.pathname.endsWith('/mailFolders/inbox/messages')) {
+        return json(200, { value: [{ id: 'o1', conversationId: 'c1', subject: 'Leak', receivedDateTime: '2026-11-24T10:00:00Z', isRead: false, bodyPreview: 'Water  everywhere', from: { emailAddress: { name: 'Bo', address: 'bo@x.test' } }, toRecipients: [] }] });
+      }
+      if (u.pathname.endsWith('/messages/o1/createReply')) return json(201, { id: 'd1', conversationId: 'c1', subject: 'RE: Leak', toRecipients: [{ emailAddress: { address: 'bo@x.test' } }] });
+      return json(404, { error: { message: 'unexpected' } });
+    };
+    const account = { id: 'pp', label: 'Party Porch', provider: 'outlook', email: 'pp@x.test', refreshToken: 'rt1' };
+    let saved = null;
+    const outlook = new OutlookProvider(account, { clientId: 'cid' }, { fetchImpl, onTokens: (a) => { saved = a.refreshToken; } });
+    const results = await outlook.search({ query: 'is:unread', maxResults: 5 });
+    assert.equal(saved, 'rt2');
+    assert.equal(results[0].from, 'Bo <bo@x.test>');
+    assert.equal(results[0].snippet, 'Water everywhere');
+    assert.match(decodeURIComponent(calls[1].url.replace(/\+/g, " ")), /\$filter=isRead eq false/);
+    const draft = await outlook.draft({ replyToId: 'o1', body: 'On our way' });
+    assert.equal(draft.draft_id, 'd1');
+    assert.equal(JSON.parse(calls.at(-1).options.body).comment, 'On our way');
+  });
+});
+
+// ---------------------------------------------------------------- IMAP + SMTP (local mock servers)
+
+function startImapMock() {
+  const state = {
+    commands: [],
+    appended: [],
+    messages: [
+      { uid: 7, flags: ['\\Seen'], date: '23-Nov-2026 09:00:00 +0000', raw: 'From: Old <old@x.test>\r\nTo: me@zoho.test\r\nSubject: Older\r\nMessage-ID: <old@x>\r\n\r\nOld body\r\n' },
+      { uid: 9, flags: [], date: '24-Nov-2026 08:30:00 -0600', raw: 'From: Kim <kim@x.test>\r\nTo: me@zoho.test\r\nSubject: =?UTF-8?Q?Caf=C3=A9_order?=\r\nMessage-ID: <kim@x>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCan you deliver 40 chairs?\r\n' },
+    ],
+  };
+  const server = net.createServer((socket) => {
+    let buffer = Buffer.alloc(0);
+    let pendingAppend = null;
+    socket.write('* OK mock ready\r\n');
+    socket.on('data', (chunk) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      for (;;) {
+        if (pendingAppend) {
+          if (buffer.length < pendingAppend.size + 2) return;
+          state.appended.push({ folder: pendingAppend.folder, raw: buffer.subarray(0, pendingAppend.size).toString('utf8') });
+          buffer = buffer.subarray(pendingAppend.size + 2);
+          socket.write(`${pendingAppend.tag} OK APPEND done\r\n`);
+          pendingAppend = null;
+          continue;
+        }
+        const end = buffer.indexOf('\r\n');
+        if (end === -1) return;
+        const line = buffer.subarray(0, end).toString('utf8');
+        buffer = buffer.subarray(end + 2);
+        const [tag, command, ...rest] = line.split(' ');
+        const args = rest.join(' ');
+        state.commands.push(`${command} ${args}`);
+        const upper = command.toUpperCase();
+        if (upper === 'LOGIN') {
+          socket.write(args === '"me@zoho.test" "app \\"pw\\""' ? `${tag} OK logged in\r\n` : `${tag} NO bad login\r\n`);
+        } else if (upper === 'EXAMINE') {
+          socket.write(`* 2 EXISTS\r\n${tag} OK [READ-ONLY] done\r\n`);
+        } else if (upper === 'LIST') {
+          socket.write('* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Drafts) "/" "Drafts"\r\n* LIST (\\Sent) "/" {10}\r\nSent Items\r\n');
+          socket.write(`${tag} OK done\r\n`);
+        } else if (upper === 'UID' && /^SEARCH/i.test(args)) {
+          socket.write(`* SEARCH ${state.messages.map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
+        } else if (upper === 'UID' && /^FETCH/i.test(args)) {
+          const uids = args.split(' ')[1].split(',').map(Number);
+          for (const uid of uids) {
+            const m = state.messages.find((x) => x.uid === uid);
+            if (!m) continue;
+            const seq = state.messages.indexOf(m) + 1;
+            const head = `* ${seq} FETCH (UID ${uid} FLAGS (${m.flags.join(' ')}) INTERNALDATE "${m.date}"`;
+            if (/BODY\.PEEK\[\]/.test(args)) {
+              const bytes = Buffer.from(m.raw);
+              socket.write(Buffer.concat([Buffer.from(`${head} BODY[] {${bytes.length}}\r\n`), bytes, Buffer.from(')\r\n')]));
+            } else {
+              const split = m.raw.indexOf('\r\n\r\n');
+              const header = Buffer.from(`${m.raw.slice(0, split)}\r\n\r\n`);
+              const text = Buffer.from(m.raw.slice(split + 4));
+              socket.write(Buffer.concat([
+                Buffer.from(`${head} BODY[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] {${header.length}}\r\n`), header,
+                Buffer.from(` BODY[TEXT]<0> {${text.length}}\r\n`), text, Buffer.from(')\r\n'),
+              ]));
+            }
+          }
+          socket.write(`${tag} OK fetched\r\n`);
+        } else if (upper === 'APPEND') {
+          const size = Number(args.match(/\{(\d+)\}$/)[1]);
+          pendingAppend = { tag, size, folder: args.match(/^"([^"]+)"/)[1] };
+          socket.write('+ go ahead\r\n');
+        } else if (upper === 'LOGOUT') {
+          socket.write(`* BYE\r\n${tag} OK bye\r\n`);
+          socket.end();
+        } else {
+          socket.write(`${tag} BAD unknown\r\n`);
+        }
+      }
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, state, port: server.address().port })));
+}
+
+function startSmtpMock() {
+  const state = { lines: [], data: '' };
+  const server = net.createServer((socket) => {
+    let buffer = '';
+    let inData = false;
+    socket.write('220 mock\r\n');
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      let index;
+      while ((index = buffer.indexOf('\r\n')) !== -1) {
+        const line = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        if (inData) {
+          if (line === '.') { inData = false; socket.write('250 queued\r\n'); } else state.data += `${line}\n`;
+          continue;
+        }
+        state.lines.push(line);
+        if (line.startsWith('EHLO')) socket.write('250-mock\r\n250 AUTH PLAIN LOGIN\r\n');
+        else if (line.startsWith('AUTH PLAIN')) socket.write('235 ok\r\n');
+        else if (line.startsWith('MAIL') || line.startsWith('RCPT')) socket.write('250 ok\r\n');
+        else if (line === 'DATA') { inData = true; socket.write('354 go\r\n'); } else if (line === 'QUIT') { socket.write('221 bye\r\n'); socket.end(); }
+      }
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, state, port: server.address().port })));
+}
+
+describe('imap provider', () => {
+  let imap;
+  let smtp;
+  before(async () => { imap = await startImapMock(); smtp = await startSmtpMock(); });
+  after(() => { imap.server.close(); smtp.server.close(); });
+
+  const account = () => ({
+    id: 'cf', label: 'CueFlow', provider: 'imap', email: 'me@zoho.test', password: 'app "pw"', displayName: 'CueFlow',
+    imap: { host: 'imap.mock', port: 993 }, smtp: { host: 'smtp.mock', port: 465 },
+  });
+  const connect = () => (opts) => net.connect({ host: '127.0.0.1', port: opts.port === 465 ? smtp.port : imap.port });
+
+  test('searches newest first with literals and flags', async () => {
+    const provider = new ImapProvider(account(), { connect: connect() });
+    try {
+      const results = await provider.search({ query: 'from:kim', maxResults: 5 });
+      assert.equal(results.length, 2);
+      assert.equal(results[0].id, 'INBOX/9');
+      assert.equal(results[0].subject, 'Café order');
+      assert.equal(results[0].unread, true);
+      assert.equal(results[0].date, '2026-11-24T14:30:00.000Z');
+      assert.equal(results[0].snippet, 'Can you deliver 40 chairs?');
+      assert.equal(results[1].unread, false);
+      assert.ok(imap.state.commands.includes('UID SEARCH FROM "kim"'));
+    } finally { await provider.close(); }
+  });
+
+  test('reads a message and saves a reply draft to the Drafts folder', async () => {
+    const provider = new ImapProvider(account(), { connect: connect() });
+    try {
+      const message = await provider.read({ id: 'INBOX/9' });
+      assert.equal(message.body.trim(), 'Can you deliver 40 chairs?');
+      const draft = await provider.draft({ replyToId: 'INBOX/9', body: 'Yes, Friday works.' });
+      assert.equal(draft.folder, 'Drafts');
+      const saved = imap.state.appended.at(-1);
+      assert.equal(saved.folder, 'Drafts');
+      assert.match(saved.raw, /^To: Kim <kim@x\.test>/m);
+      assert.match(saved.raw, /^In-Reply-To: <kim@x>/m);
+      assert.match(saved.raw, /^Subject: =\?UTF-8\?B\?/m);
+    } finally { await provider.close(); }
+  });
+
+  test('sends over SMTP and files a copy in Sent (literal folder name)', async () => {
+    const provider = new ImapProvider(account(), { connect: connect() });
+    try {
+      const result = await provider.send({ to: 'kim@x.test', bcc: 'log@x.test', subject: 'Chairs', body: 'Confirmed.\n.leading dot' });
+      assert.equal(result.saved_to, 'Sent Items');
+      assert.ok(smtp.state.lines.includes('RCPT TO:<kim@x.test>'));
+      assert.ok(smtp.state.lines.includes('RCPT TO:<log@x.test>'));
+      assert.doesNotMatch(smtp.state.data, /log@x\.test/, 'Bcc header is not transmitted');
+      assert.match(smtp.state.data, /^Subject: Chairs/m);
+    } finally { await provider.close(); }
+  });
+
+  test('wrong password fails clearly', async () => {
+    const provider = new ImapProvider({ ...account(), password: 'nope' }, { connect: connect() });
+    await assert.rejects(provider.search({}), /LOGIN failed/);
+    await provider.close();
+  });
+
+  test('smtp refuses plaintext auth without STARTTLS', async () => {
+    await assert.rejects(sendSmtp({
+      host: '127.0.0.1', port: smtp.port, secure: false, user: 'u', password: 'p', from: 'a@x.test', recipients: ['b@x.test'], raw: 'x',
+    }), /STARTTLS/);
+  });
+});
+
+// ---------------------------------------------------------------- tools + safety
+
+describe('tools', () => {
+  test('search merges inboxes, labels results and isolates a broken inbox', async () => {
+    saveConfig({
+      oauthClients: { google: { clientId: 'cid', clientSecret: 'cs' } },
+      accounts: [
+        { id: 'bm', label: 'Better Monday', email: 'hello@bm.test', provider: 'gmail', refreshToken: 'good' },
+        { id: 'pp', label: 'Party Porch', email: 'pp@gmail.test', provider: 'gmail', refreshToken: 'bad' },
+      ],
+    });
+    const good = fakeGmail().fetchImpl;
+    const bad = fakeGmail({ failToken: true }).fetchImpl;
+    const fetchImpl = async (url, options) => {
+      const body = String(options?.body ?? '');
+      return body.includes('refresh_token=bad') ? bad(url, options) : good(url, options);
+    };
+    const tools = createTools({ fetchImpl });
+    const search = tools.find((t) => t.name === 'search_email');
+    const result = await search.handler({ query: 'quote' });
+    assert.deepEqual(result.searched, ['Better Monday', 'Party Porch']);
+    assert.equal(result.count, 2);
+    assert.ok(result.messages.every((m) => m.account === 'Better Monday'));
+    assert.match(result.errors[0].error, /reconnect with: inbox-hub add-gmail --label "Party Porch"/);
+
+    const recent = tools.find((t) => t.name === 'recent_email');
+    const briefing = await recent.handler({ hours: 12, account: 'Better Monday' });
+    assert.deepEqual(briefing.by_inbox, { 'Better Monday': 2 });
+  });
+
+  test('sending is off by default and needs explicit confirmation', async () => {
+    const config = loadConfig();
+    const tools = createTools({ fetchImpl: fakeGmail().fetchImpl, env: {} });
+    const send = tools.find((t) => t.name === 'send_email');
+    await assert.rejects(send.handler({ account: 'Better Monday', to: 'a@x.test', subject: 's', body: 'b', confirm: true }), /Sending is turned off/);
+    config.accounts[0].allowSend = true;
+    saveConfig(config);
+    await assert.rejects(send.handler({ account: 'Better Monday', to: 'a@x.test', subject: 's', body: 'b' }), /confirm: true/);
+    const sent = await send.handler({ account: 'hello@bm.test', to: 'a@x.test', subject: 's', body: 'b', confirm: true });
+    assert.equal(sent.status, 'sent');
+    const blocked = createTools({ fetchImpl: fakeGmail().fetchImpl, env: { INBOX_HUB_DISABLE_SEND: '1' } }).find((t) => t.name === 'send_email');
+    await assert.rejects(blocked.handler({ account: 'Better Monday', to: 'a@x.test', subject: 's', body: 'b', confirm: true }), /disabled on this computer/);
+  });
+
+  test('reads accounts from INBOX_HUB_ACCOUNTS when no config file exists', () => {
+    const previous = process.env.INBOX_HUB_HOME;
+    process.env.INBOX_HUB_HOME = join(home, 'empty');
+    process.env.INBOX_HUB_ACCOUNTS = Buffer.from(JSON.stringify({ accounts: [{ id: 'x', label: 'Cloud', provider: 'gmail' }] })).toString('base64');
+    try {
+      assert.equal(loadConfig().accounts[0].label, 'Cloud');
+    } finally {
+      process.env.INBOX_HUB_HOME = previous;
+      delete process.env.INBOX_HUB_ACCOUNTS;
+    }
+  });
+
+  test('unknown inbox names list the connected ones', async () => {
+    const read = createTools().find((t) => t.name === 'read_email');
+    await assert.rejects(read.handler({ account: 'Nope', message_id: 'x' }), /Connected inboxes: "Better Monday", "Party Porch"/);
+  });
+});
+
+// ---------------------------------------------------------------- MCP over stdio
+
+describe('mcp server', () => {
+  test('initializes, lists tools and answers list_inboxes', async () => {
+    const entry = fileURLToPath(new URL('../server/index.mjs', import.meta.url));
+    const child = spawn(process.execPath, [entry], { env: { ...process.env, INBOX_HUB_HOME: home }, stdio: ['pipe', 'pipe', 'inherit'] });
+    const responses = new Map();
+    let buffer = '';
+    const waiters = new Map();
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf('\n')) !== -1) {
+        const message = JSON.parse(buffer.slice(0, index));
+        buffer = buffer.slice(index + 1);
+        responses.set(message.id, message);
+        waiters.get(message.id)?.(message);
+      }
+    });
+    const call = (id, method, params) => new Promise((resolve) => {
+      waiters.set(id, resolve);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    });
+    try {
+      const init = await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
+      assert.equal(init.result.serverInfo.name, 'inbox-hub');
+      assert.equal(init.result.protocolVersion, '2025-06-18');
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+      const list = await call(2, 'tools/list', {});
+      assert.deepEqual(list.result.tools.map((t) => t.name),
+        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'draft_email', 'send_email']);
+      const inboxes = await call(3, 'tools/call', { name: 'list_inboxes', arguments: {} });
+      const payload = JSON.parse(inboxes.result.content[0].text);
+      assert.equal(payload.inboxes.length, 2);
+      assert.ok(!inboxes.result.content[0].text.includes('good'), 'tokens never leave the server');
+      const unknown = await call(4, 'nope', {});
+      assert.equal(unknown.error.code, -32601);
+    } finally {
+      child.kill();
+    }
+  });
+});
+
+// ---------------------------------------------------------------- setup page
+
+describe('setup page', () => {
+  let imap;
+  let setup;
+  before(async () => {
+    imap = await startImapMock();
+    saveConfig({ oauthClients: {}, accounts: [] });
+    const connect = () => net.connect({ host: '127.0.0.1', port: imap.port });
+    setup = await startSetupServer({ open: false, core: { connectImap: (args) => connectImap({ ...args, connect }) } });
+  });
+  after(async () => { await setup.close(); imap.server.close(); });
+
+  const base = () => new URL(setup.url).origin;
+  const post = (path, body, headers = {}) => fetch(`${base()}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-inbox-hub-token': setup.token, ...headers },
+    body: JSON.stringify(body),
+  });
+
+  test('serves the page only with the one-time token', async () => {
+    const page = await fetch(setup.url);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<title>Inbox Hub setup<\/title>/);
+    assert.equal((await fetch(`${base()}/`)).status, 403);
+    assert.equal((await fetch(`${base()}/api/status`)).status, 403, 'API needs the token header');
+  });
+
+  test('rejects other host names (DNS rebinding) and non-JSON posts', async () => {
+    const { port } = new URL(setup.url);
+    const status = await new Promise((resolve) => {
+      const socket = net.connect({ host: '127.0.0.1', port: Number(port) }, () => {
+        socket.write(`GET /api/status HTTP/1.1\r\nHost: evil.example:${port}\r\nx-inbox-hub-token: ${setup.token}\r\nConnection: close\r\n\r\n`);
+      });
+      let text = '';
+      socket.on('data', (c) => { text += c; });
+      socket.on('end', () => resolve(Number(text.split(' ')[1])));
+    });
+    assert.equal(status, 403);
+    const form = await fetch(`${base()}/api/remove`, { method: 'POST', headers: { 'x-inbox-hub-token': setup.token, 'content-type': 'text/plain' }, body: '{}' });
+    assert.equal(form.status, 415);
+  });
+
+  test('connects an app-password inbox, toggles sending, renames and removes it', async () => {
+    const bad = await post('/api/imap', { label: 'CueFlow', email: 'me@zoho.test', password: 'wrong', preset: 'zoho' });
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, /app password/);
+
+    const ok = await post('/api/imap', { label: 'CueFlow', email: 'me@zoho.test', password: ' app "pw" ', preset: 'zoho' });
+    const added = await ok.json();
+    assert.equal(ok.status, 200, JSON.stringify(added));
+    assert.equal(added.inbox.label, 'CueFlow');
+    assert.equal(loadConfig().accounts[0].imap.host, 'imap.zoho.com');
+
+    const status = await (await fetch(`${base()}/api/status`, { headers: { 'x-inbox-hub-token': setup.token } })).json();
+    assert.deepEqual(status.inboxes.map((i) => [i.label, i.can_send]), [['CueFlow', false]]);
+    assert.equal(JSON.stringify(status).includes('pw'), false, 'passwords never come back to the page');
+
+    assert.equal((await (await post('/api/send', { label: 'CueFlow', allow: true })).json()).can_send, true);
+    assert.equal((await (await post('/api/rename', { label: 'CueFlow', newLabel: 'CueFlow Support' })).json()).label, 'CueFlow Support');
+    await post('/api/remove', { label: 'CueFlow Support' });
+    assert.equal(loadConfig().accounts.length, 0);
+  });
+
+  test('saves app settings and validates them', async () => {
+    assert.equal((await post('/api/microsoft/client', { clientId: 'nope' })).status, 400);
+    assert.equal((await post('/api/microsoft/client', { clientId: '1a2b3c4d-0000-0000-0000-000000000000' })).status, 200);
+    assert.equal((await post('/api/google/client', { json: JSON.stringify({ installed: { client_id: 'abc.apps.googleusercontent.com', client_secret: 's' } }) })).status, 200);
+    const status = await (await fetch(`${base()}/api/status`, { headers: { 'x-inbox-hub-token': setup.token } })).json();
+    assert.equal(status.google_ready, true);
+    assert.equal(status.microsoft_ready, true);
+  });
+});

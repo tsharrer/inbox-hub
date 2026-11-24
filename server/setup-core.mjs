@@ -1,0 +1,301 @@
+// Connecting and managing inboxes. Shared by the setup page, the CLI and the MCP server.
+// Never writes to stdout: inside the MCP server, stdout is the protocol channel.
+
+import { createHash, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { findAccount, loadConfig, publicAccount, saveConfig, slugify } from './config.mjs';
+import { GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL } from './providers/gmail.mjs';
+import { ImapProvider } from './providers/imap.mjs';
+import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
+import { createTools } from './tools.mjs';
+
+export const IMAP_PRESETS = {
+  gmail: { name: 'Gmail / Google Workspace', imap: { host: 'imap.gmail.com', port: 993 }, smtp: { host: 'smtp.gmail.com', port: 465 } },
+  icloud: { name: 'iCloud Mail', imap: { host: 'imap.mail.me.com', port: 993 }, smtp: { host: 'smtp.mail.me.com', port: 587 } },
+  yahoo: { name: 'Yahoo Mail', imap: { host: 'imap.mail.yahoo.com', port: 993 }, smtp: { host: 'smtp.mail.yahoo.com', port: 465 } },
+  fastmail: { name: 'Fastmail', imap: { host: 'imap.fastmail.com', port: 993 }, smtp: { host: 'smtp.fastmail.com', port: 465 } },
+  zoho: { name: 'Zoho Mail', imap: { host: 'imap.zoho.com', port: 993 }, smtp: { host: 'smtp.zoho.com', port: 465 } },
+};
+
+export function guessPreset(email) {
+  const domain = String(email).split('@')[1]?.toLowerCase() ?? '';
+  if (/^(gmail|googlemail)\.com$/.test(domain)) return 'gmail';
+  if (/^(icloud|me|mac)\.com$/.test(domain)) return 'icloud';
+  if (/^(yahoo|ymail)\./.test(domain)) return 'yahoo';
+  if (/^(fastmail)\./.test(domain)) return 'fastmail';
+  if (/^(zoho|zohomail)\./.test(domain)) return 'zoho';
+  return null;
+}
+
+export function openBrowser(url) {
+  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+  const args = process.platform === 'win32' ? ['/c', 'start', '""', url] : [url];
+  try {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    child.on('error', () => {});
+    child.unref();
+  } catch { /* the caller also shows the link */ }
+}
+
+function uniqueId(config, label) {
+  const base = slugify(label);
+  let id = base;
+  let n = 2;
+  while (config.accounts.some((a) => a.id === id)) { id = `${base}-${n}`; n += 1; }
+  return id;
+}
+
+export function upsertAccount(config, account) {
+  const existing = config.accounts.findIndex((a) => a.label.toLowerCase() === account.label.toLowerCase()
+    || (a.email && account.email && a.email.toLowerCase() === account.email.toLowerCase() && a.provider === account.provider));
+  if (existing >= 0) {
+    const previous = config.accounts[existing];
+    config.accounts[existing] = { ...previous, ...account, id: previous.id, allowSend: previous.allowSend };
+    return { status: 'updated', account: config.accounts[existing] };
+  }
+  const created = { id: uniqueId(config, account.label), allowSend: false, ...account };
+  config.accounts.push(created);
+  return { status: 'added', account: created };
+}
+
+// ---------- OAuth app settings (Google client / Microsoft app) ----------
+
+export function setupStatus() {
+  const config = loadConfig();
+  return {
+    inboxes: config.accounts.map(publicAccount),
+    google_ready: Boolean(config.oauthClients.google?.clientId || process.env.INBOX_HUB_GOOGLE_CLIENT_ID),
+    microsoft_ready: Boolean(config.oauthClients.microsoft?.clientId || process.env.INBOX_HUB_MICROSOFT_CLIENT_ID),
+  };
+}
+
+export function saveGoogleClient(clientJson) {
+  const parsed = typeof clientJson === 'string' ? JSON.parse(clientJson) : clientJson;
+  const data = parsed.installed ?? parsed.web ?? parsed;
+  if (!data?.client_id) throw new Error('That file has no client_id. Download the JSON of an OAuth client of type "Desktop app".');
+  const config = loadConfig();
+  config.oauthClients.google = { clientId: data.client_id, clientSecret: data.client_secret };
+  saveConfig(config);
+}
+
+export function saveMicrosoftClient(clientId) {
+  const id = String(clientId ?? '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('That does not look like an Application (client) ID. It has 36 characters like 1a2b3c4d-....');
+  const config = loadConfig();
+  config.oauthClients.microsoft = { clientId: id };
+  saveConfig(config);
+}
+
+function googleClient(config) {
+  if (!config.oauthClients.google?.clientId && process.env.INBOX_HUB_GOOGLE_CLIENT_ID) {
+    return { clientId: process.env.INBOX_HUB_GOOGLE_CLIENT_ID, clientSecret: process.env.INBOX_HUB_GOOGLE_CLIENT_SECRET };
+  }
+  if (!config.oauthClients.google?.clientId) throw new Error('Google sign-in is not set up on this computer yet. Use an app password, or add your Google app first.');
+  return config.oauthClients.google;
+}
+
+function microsoftClient(config) {
+  if (!config.oauthClients.microsoft?.clientId && process.env.INBOX_HUB_MICROSOFT_CLIENT_ID) {
+    return { clientId: process.env.INBOX_HUB_MICROSOFT_CLIENT_ID };
+  }
+  if (!config.oauthClients.microsoft?.clientId) throw new Error('Microsoft sign-in is not set up on this computer yet. Add your Microsoft app ID first.');
+  return config.oauthClients.microsoft;
+}
+
+// ---------- OAuth: authorization code + PKCE on a loopback address ----------
+
+export function browserSignIn({ authUrl, host, path, params, onUrl, timeoutMs = 5 * 60e3 }) {
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const state = randomBytes(16).toString('hex');
+  return new Promise((resolve, reject) => {
+    let redirectUri;
+    const server = createServer((req, res) => {
+      const url = new URL(req.url, `http://${host}`);
+      if (url.pathname !== path || !url.searchParams.has('state')) { res.writeHead(404).end(); return; }
+      const code = url.searchParams.get('state') === state ? url.searchParams.get('code') : null;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><meta charset="utf-8"><title>Inbox Hub</title><body style="font-family:system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#16202E">${code
+        ? '<h2>Inbox connected.</h2><p>You can close this tab and go back to Inbox Hub.</p>'
+        : '<h2>Sign-in did not finish.</h2><p>Close this tab and try again in Inbox Hub.</p>'}</body>`);
+      server.close();
+      clearTimeout(timer);
+      if (code) resolve({ code, redirectUri, verifier });
+      else reject(new Error(`Sign-in was cancelled or failed (${url.searchParams.get('error_description') || url.searchParams.get('error') || 'state mismatch'}).`));
+    });
+    const timer = setTimeout(() => { server.close(); reject(new Error('Timed out after 5 minutes waiting for sign-in.')); }, timeoutMs);
+    timer.unref?.();
+    server.on('error', reject);
+    // Bind to the same loopback name we give the provider, so the browser reaches us.
+    server.listen(0, host, () => {
+      redirectUri = `http://${host}:${server.address().port}${path === '/' ? '' : path}`;
+      const query = new URLSearchParams({
+        ...params,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state,
+      });
+      onUrl(`${authUrl}?${query}`);
+    });
+  });
+}
+
+async function postForm(url, fields) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(fields),
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
+}
+
+export async function connectGmail({ label, email, displayName, onUrl }) {
+  if (!label) throw new Error('Give the inbox a label, like the business name.');
+  const config = loadConfig();
+  const client = googleClient(config);
+  const { code, redirectUri, verifier } = await browserSignIn({
+    authUrl: GOOGLE_AUTH_URL,
+    host: '127.0.0.1',
+    path: '/callback',
+    onUrl,
+    params: {
+      client_id: client.clientId,
+      scope: GMAIL_SCOPES.join(' '),
+      access_type: 'offline',
+      prompt: 'consent',
+      ...(email ? { login_hint: email } : {}),
+    },
+  });
+  const { ok, status, data } = await postForm(GOOGLE_TOKEN_URL, {
+    grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier,
+    client_id: client.clientId, ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
+  });
+  if (!ok || !data.refresh_token) throw new Error(`Google did not finish the sign-in (${data.error_description || data.error || status}).`);
+  const profile = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
+    headers: { authorization: `Bearer ${data.access_token}` },
+  }).then((r) => r.json());
+  if (!profile.emailAddress) throw new Error('Signed in, but Gmail access was not granted. Try again and tick every box Google shows.');
+  const fresh = loadConfig();
+  const result = upsertAccount(fresh, {
+    label, provider: 'gmail', email: profile.emailAddress, refreshToken: data.refresh_token,
+    ...(displayName ? { displayName } : {}),
+  });
+  saveConfig(fresh);
+  return { status: result.status, inbox: publicAccount(result.account) };
+}
+
+export async function connectOutlook({ label, email, displayName, onUrl }) {
+  if (!label) throw new Error('Give the inbox a label, like the business name.');
+  const config = loadConfig();
+  const client = microsoftClient(config);
+  const { code, redirectUri, verifier } = await browserSignIn({
+    authUrl: MS_AUTH_URL,
+    host: 'localhost',
+    path: '/',
+    onUrl,
+    params: {
+      client_id: client.clientId,
+      scope: MS_SCOPES.join(' '),
+      prompt: 'select_account',
+      ...(email ? { login_hint: email } : {}),
+    },
+  });
+  const { ok, status, data } = await postForm(MS_TOKEN_URL, {
+    grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier,
+    client_id: client.clientId, scope: MS_SCOPES.join(' '),
+  });
+  if (!ok || !data.refresh_token) throw new Error(`Microsoft did not finish the sign-in (${data.error_description || data.error || status}).`);
+  const me = await fetch('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName', {
+    headers: { authorization: `Bearer ${data.access_token}` },
+  }).then((r) => r.json());
+  const address = me.mail || me.userPrincipalName;
+  if (!address) throw new Error('Signed in, but could not read the mailbox address.');
+  const fresh = loadConfig();
+  const result = upsertAccount(fresh, {
+    label, provider: 'outlook', email: address, refreshToken: data.refresh_token,
+    ...(displayName ? { displayName } : {}),
+  });
+  saveConfig(fresh);
+  return { status: result.status, inbox: publicAccount(result.account) };
+}
+
+export async function connectImap({
+  label, email, password, passwordEnv, username, displayName, preset, imapHost, imapPort, smtpHost, smtpPort, connect,
+}) {
+  if (!label) throw new Error('Give the inbox a label, like the business name.');
+  if (!email || !email.includes('@')) throw new Error('Enter the full email address.');
+  const presetName = preset || guessPreset(email);
+  const chosen = presetName ? IMAP_PRESETS[presetName] : null;
+  if (presetName && !chosen) throw new Error(`Unknown provider "${presetName}".`);
+  const imap = { host: imapHost || chosen?.imap.host, port: Number(imapPort || chosen?.imap.port || 993) };
+  const smtp = { host: smtpHost || chosen?.smtp.host, port: Number(smtpPort || chosen?.smtp.port || 465) };
+  if (!imap.host || !smtp.host) throw new Error('Enter the incoming (IMAP) and outgoing (SMTP) server names from your email provider.');
+  if (!password && !passwordEnv) throw new Error('Enter the app password.');
+  const account = {
+    label, provider: 'imap', email,
+    ...(username ? { username } : {}),
+    imap, smtp,
+    ...(displayName ? { displayName } : {}),
+    ...(passwordEnv ? { passwordEnv } : { password: presetName === 'gmail' ? String(password).replace(/\s+/g, '') : String(password).trim() }),
+  };
+  // Check the login before saving.
+  const probe = new ImapProvider(account, { connect });
+  try {
+    await probe.session();
+  } catch (error) {
+    throw new Error(/LOGIN|AUTH/i.test(error.message)
+      ? 'The mail server rejected that email and password. For Gmail, iCloud, Yahoo and Zoho use an app password, not your normal password.'
+      : `Could not reach ${imap.host}: ${error.message}`);
+  } finally {
+    await probe.close();
+  }
+  const config = loadConfig();
+  const result = upsertAccount(config, account);
+  saveConfig(config);
+  return { status: result.status, inbox: publicAccount(result.account) };
+}
+
+// ---------- manage ----------
+
+export async function testInboxes(key, options = {}) {
+  const search = createTools(options).find((t) => t.name === 'search_email');
+  const config = loadConfig();
+  const accounts = key ? [findAccount(config, key)] : config.accounts;
+  const results = [];
+  for (const account of accounts) {
+    const result = await search.handler({ account: account.id, query: '', max_results: 1 });
+    results.push(result.errors?.length
+      ? { label: account.label, email: account.email, ok: false, error: result.errors[0].error }
+      : { label: account.label, email: account.email, ok: true, latest_subject: result.messages[0]?.subject ?? null });
+  }
+  return results;
+}
+
+export function setAllowSend(key, allow) {
+  const config = loadConfig();
+  const account = findAccount(config, key);
+  account.allowSend = Boolean(allow);
+  saveConfig(config);
+  return publicAccount(account);
+}
+
+export function renameInbox(key, label) {
+  if (!String(label ?? '').trim()) throw new Error('Enter a new label.');
+  const config = loadConfig();
+  const account = findAccount(config, key);
+  account.label = String(label).trim();
+  saveConfig(config);
+  return publicAccount(account);
+}
+
+export function removeInbox(key) {
+  const config = loadConfig();
+  const account = findAccount(config, key);
+  config.accounts = config.accounts.filter((a) => a !== account);
+  saveConfig(config);
+  return publicAccount(account);
+}

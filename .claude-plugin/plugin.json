@@ -1,0 +1,28 @@
+{
+  "name": "inbox-hub",
+  "version": "0.1.0",
+  "description": "Connect several email inboxes (Gmail, Google Workspace, or any IMAP mailbox) to Claude at once. Search, read and draft across all of them; send only from inboxes you allow.",
+  "author": {
+    "name": "Better Monday Services",
+    "url": "https://bettermondayservices.com"
+  },
+  "homepage": "https://bettermondayservices.com",
+  "keywords": [
+    "email",
+    "gmail",
+    "imap",
+    "inbox",
+    "briefing",
+    "chief of staff"
+  ],
+  "icon": ".claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "oauth2.googleapis.com",
+      "accounts.google.com",
+      "gmail.googleapis.com",
+      "login.microsoftonline.com",
+      "graph.microsoft.com"
+    ]
+  }
+}

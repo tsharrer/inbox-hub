@@ -1,0 +1,24 @@
+{
+  "name": "inbox-hub",
+  "version": "0.1.0",
+  "description": "Claude plugin that connects several email inboxes at once: search, read, draft and (optionally) send across all of them.",
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "author": "Better Monday Services",
+  "bin": {
+    "inbox-hub": "bin/inbox-hub.mjs"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "setup": "node bin/inbox-hub.mjs",
+    "bundle": "npx -y @anthropic-ai/mcpb@2.1.2 pack . dist/inbox-hub.mcpb"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tsharrer/inbox-hub.git"
+  }
+}

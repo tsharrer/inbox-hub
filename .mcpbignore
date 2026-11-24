@@ -1,0 +1,10 @@
+test/
+commands/
+skills/
+dist/
+.claude-plugin/marketplace.json
+.claude-plugin/plugin.json
+.mcp.json
+.github/
+docs/
+CLAUDE.md

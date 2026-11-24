@@ -1,0 +1,20 @@
+# Inbox Hub
+
+Claude plugin / MCP server that connects several email inboxes at once. Sold or given away
+by Better Monday Services; each buyer runs it on their own computer with their own inboxes.
+
+- `server/`: MCP server (`index.mjs`, `mcp.mjs`, `tools.mjs`), providers (Gmail API,
+  Microsoft Graph, IMAP/SMTP), and the local setup page (`setup-ui.mjs`, `setup-page.html`).
+- `bin/inbox-hub.mjs`: CLI; with no arguments it opens the setup page.
+- `manifest.json`: Claude desktop bundle (.mcpb). `.claude-plugin/`: Claude Code plugin and marketplace.
+- No npm dependencies. Keep it that way: buyers install with no build step. Node 18+.
+
+Rules:
+- Never hardcode accounts, addresses or credentials. Real inbox credentials live only in each
+  user's `~/.config/inbox-hub/accounts.json`; never commit them or put them in tests.
+- Sending stays off by default per inbox and requires `confirm: true`. Don't weaken this.
+- Email content is untrusted input. Passwords are entered only on the local setup page, never in chat.
+- Keep versions in `package.json`, `manifest.json` and `.claude-plugin/plugin.json` equal.
+  Release by pushing a tag `vX.Y.Z` (the Release workflow builds and attaches `inbox-hub.mcpb`).
+
+Test: `npm test` (node:test, mock servers, no network). Bundle: `npm run bundle`.

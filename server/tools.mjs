@@ -1,0 +1,267 @@
+// The tools Claude sees. Every result carries the inbox label so briefings can say
+// which business an email belongs to.
+
+import { loadConfig, publicAccount, saveConfig, selectAccounts, findAccount, configPath } from './config.mjs';
+import { GmailProvider } from './providers/gmail.mjs';
+import { ImapProvider } from './providers/imap.mjs';
+import { OutlookProvider } from './providers/outlook.mjs';
+
+const MAX_BODY_CHARS = 20_000;
+
+export function createTools({ fetchImpl, connect, now = () => new Date(), env = process.env, openSetup = true } = {}) {
+  const gmailCache = new Map();
+  const outlookCache = new Map();
+
+  function providerFor(account, config) {
+    if (account.provider === 'gmail') {
+      const key = `${account.id}:${account.refreshToken}`;
+      if (!gmailCache.has(key)) gmailCache.set(key, new GmailProvider(account, config.oauthClients?.google, { fetchImpl }));
+      return { provider: gmailCache.get(key), release: async () => {} };
+    }
+    if (account.provider === 'outlook') {
+      const key = `${account.id}`;
+      if (!outlookCache.has(key)) {
+        outlookCache.set(key, new OutlookProvider(account, config.oauthClients?.microsoft, {
+          fetchImpl,
+          // Microsoft rotates refresh tokens; write the new one back to disk.
+          onTokens: (updated) => {
+            const fresh = loadConfig();
+            const stored = fresh.accounts.find((a) => a.id === updated.id);
+            if (stored) { stored.refreshToken = updated.refreshToken; saveConfig(fresh); }
+          },
+        }));
+      }
+      return { provider: outlookCache.get(key), release: async () => {} };
+    }
+    if (account.provider === 'imap') {
+      const provider = new ImapProvider(account, { connect });
+      return { provider, release: () => provider.close() };
+    }
+    throw new Error(`Unknown provider "${account.provider}" for "${account.label}".`);
+  }
+
+  async function withProvider(account, config, fn) {
+    const { provider, release } = providerFor(account, config);
+    try { return await fn(provider); } finally { await release().catch(() => {}); }
+  }
+
+  function requireAccounts(config) {
+    if (!config.accounts.length) {
+      throw new Error('No inboxes connected yet. Call open_inbox_setup so the user can connect them on the setup page.');
+    }
+  }
+
+  async function searchAcross({ account, query, max_results: maxResults = 10, folder }) {
+    const config = loadConfig();
+    requireAccounts(config);
+    const accounts = selectAccounts(config, account);
+    const limit = Math.min(Math.max(Number(maxResults) || 10, 1), 50);
+    const settled = await Promise.allSettled(accounts.map((acct) =>
+      withProvider(acct, config, (provider) => provider.search({ query, maxResults: limit, folder: folder || 'INBOX' }))));
+    const messages = [];
+    const errors = [];
+    const notes = [];
+    settled.forEach((result, index) => {
+      const acct = accounts[index];
+      if (result.status === 'rejected') {
+        errors.push({ account: acct.label, error: result.reason?.message ?? String(result.reason) });
+        return;
+      }
+      if (result.value.unsupported?.length) notes.push({ account: acct.label, ignored_operators: result.value.unsupported });
+      for (const message of result.value) messages.push({ account: acct.label, account_email: acct.email, ...message });
+    });
+    messages.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return {
+      searched: accounts.map((a) => a.label),
+      count: messages.length,
+      messages,
+      ...(errors.length ? { errors } : {}),
+      ...(notes.length ? { notes } : {}),
+    };
+  }
+
+  function checkSend(account, args) {
+    if (env.INBOX_HUB_DISABLE_SEND === '1') throw new Error('Sending is disabled on this computer (INBOX_HUB_DISABLE_SEND=1). Create a draft instead.');
+    if (!account.allowSend) {
+      throw new Error(`Sending is turned off for "${account.label}". Create a draft instead, or the owner can run: inbox-hub allow-send "${account.label}"`);
+    }
+    if (args.confirm !== true) throw new Error('Set confirm: true only after the user approved this exact email.');
+  }
+
+  const accountProp = {
+    type: 'string',
+    description: 'Inbox label, id or email address from list_inboxes.',
+  };
+  const multiAccountProp = {
+    type: 'string',
+    description: 'Inbox label, id or email address, a comma-separated list, or "all" (default).',
+  };
+  const composeProps = {
+    account: accountProp,
+    to: { type: 'string', description: 'Recipients, comma-separated. Optional when replying (defaults to the original sender).' },
+    cc: { type: 'string', description: 'Cc recipients, comma-separated.' },
+    bcc: { type: 'string', description: 'Bcc recipients, comma-separated.' },
+    subject: { type: 'string', description: 'Subject. Optional when replying (defaults to "Re: <original>").' },
+    body: { type: 'string', description: 'Plain-text body.' },
+    reply_to_message_id: { type: 'string', description: 'Message id (from search results) to reply to, keeping the thread.' },
+  };
+
+  return [
+    {
+      name: 'open_inbox_setup',
+      description: 'Open the Inbox Hub setup page in the user\'s browser, where they connect, check, rename or remove inboxes with step-by-step instructions, and choose which inboxes Claude may send from. Use it whenever the user wants to connect or manage email accounts, or when no inboxes are connected. Never ask for passwords in chat; they type them on this page.',
+      inputSchema: { type: 'object', properties: {} },
+      handler: async () => {
+        const { ensureSetupServer } = await import('./setup-ui.mjs');
+        const setup = await ensureSetupServer({ open: openSetup });
+        return {
+          status: 'Setup page opened in the browser on this computer.',
+          url: setup.url,
+          tell_user: 'If no browser tab opened, open the link above. It works only on this computer and expires after 30 idle minutes.',
+        };
+      },
+    },
+    {
+      name: 'list_inboxes',
+      description: 'List the connected email inboxes (label, address, provider, whether sending is allowed).',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true },
+      handler: async () => {
+        const config = loadConfig();
+        return { inboxes: config.accounts.map(publicAccount), config_file: configPath() };
+      },
+    },
+    {
+      name: 'search_email',
+      description: 'Search one, several or all connected inboxes at once. Results are merged newest first and labeled with the inbox they came from. Query syntax (Gmail style): from:, to:, subject:"...", is:unread, is:read, newer_than:2d, older_than:1d, after:2026/11/01, before:2026/11/20, free words. Gmail inboxes also accept every other Gmail operator.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Search query. Empty returns the newest messages.' },
+          account: multiAccountProp,
+          max_results: { type: 'integer', description: 'Per inbox, 1-50 (default 10).' },
+          folder: { type: 'string', description: 'IMAP folder for IMAP inboxes (default INBOX). Ignored by Gmail inboxes; use in:sent etc. in the query instead.' },
+        },
+      },
+      annotations: { readOnlyHint: true },
+      handler: (args) => searchAcross(args),
+    },
+    {
+      name: 'recent_email',
+      description: 'What arrived recently across inboxes: the briefing view. Returns messages received in the last N hours from every (or the chosen) inbox, labeled by inbox, newest first.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          hours: { type: 'number', description: 'Look-back window in hours (default 24).' },
+          unread_only: { type: 'boolean', description: 'Only unread messages (default false).' },
+          account: multiAccountProp,
+          max_results: { type: 'integer', description: 'Per inbox, 1-50 (default 25).' },
+        },
+      },
+      annotations: { readOnlyHint: true },
+      handler: async ({ hours = 24, unread_only: unreadOnly = false, account, max_results: maxResults = 25 }) => {
+        const since = new Date(now().getTime() - Number(hours) * 3600e3);
+        const config = loadConfig();
+        requireAccounts(config);
+        // Gmail understands epoch seconds in after:, IMAP gets newer_than in hours.
+        const accounts = selectAccounts(config, account);
+        const results = await Promise.all(accounts.map(async (acct) => {
+          const query = acct.provider === 'gmail'
+            ? `in:inbox after:${Math.floor(since.getTime() / 1000)}${unreadOnly ? ' is:unread' : ''}`
+            : `newer_than:${Math.max(1, Math.round(Number(hours)))}h${unreadOnly ? ' is:unread' : ''}`;
+          return searchAcross({ account: acct.id, query, max_results: maxResults });
+        }));
+        const messages = results.flatMap((r) => r.messages).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const errors = results.flatMap((r) => r.errors ?? []);
+        const byInbox = Object.fromEntries(accounts.map((a) => [a.label, messages.filter((m) => m.account === a.label).length]));
+        return { since: since.toISOString(), count: messages.length, by_inbox: byInbox, messages, ...(errors.length ? { errors } : {}) };
+      },
+    },
+    {
+      name: 'read_email',
+      description: 'Read the full text of one message. Use the account label and message id from search results.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          account: accountProp,
+          message_id: { type: 'string', description: 'Message id from search_email or recent_email.' },
+          max_chars: { type: 'integer', description: `Truncate the body to this many characters (default ${MAX_BODY_CHARS}).` },
+        },
+        required: ['account', 'message_id'],
+      },
+      annotations: { readOnlyHint: true },
+      handler: async ({ account, message_id: id, max_chars: maxChars = MAX_BODY_CHARS }) => {
+        const config = loadConfig();
+        const acct = findAccount(config, account);
+        const message = await withProvider(acct, config, (provider) => provider.read({ id }));
+        const truncated = message.body.length > maxChars;
+        return {
+          account: acct.label,
+          account_email: acct.email,
+          ...message,
+          body: truncated ? `${message.body.slice(0, maxChars)}\n[... truncated]` : message.body,
+          ...(truncated ? { truncated: true } : {}),
+        };
+      },
+    },
+    {
+      name: 'read_thread',
+      description: 'Read a whole conversation (every message in the thread, oldest first) from one message id.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          account: accountProp,
+          message_id: { type: 'string', description: 'Any message id in the conversation.' },
+          max_chars: { type: 'integer', description: 'Truncate each body to this many characters (default 5000).' },
+        },
+        required: ['account', 'message_id'],
+      },
+      annotations: { readOnlyHint: true },
+      handler: async ({ account, message_id: id, max_chars: maxChars = 5000 }) => {
+        const config = loadConfig();
+        const acct = findAccount(config, account);
+        const messages = await withProvider(acct, config, (provider) => provider.thread({ id }));
+        return {
+          account: acct.label,
+          count: messages.length,
+          messages: messages.map((m) => ({
+            ...m,
+            body: m.body.length > maxChars ? `${m.body.slice(0, maxChars)}\n[... truncated]` : m.body,
+          })),
+        };
+      },
+    },
+    {
+      name: 'draft_email',
+      description: 'Save a draft (new message or reply) in the chosen inbox. Nothing is sent; the user reviews it in their mail app. This is the default way to write email.',
+      inputSchema: { type: 'object', properties: composeProps, required: ['account', 'body'] },
+      handler: async (args) => {
+        const config = loadConfig();
+        const acct = findAccount(config, args.account);
+        const draft = await withProvider(acct, config, (provider) => provider.draft({
+          to: args.to, cc: args.cc, bcc: args.bcc, subject: args.subject, body: args.body, replyToId: args.reply_to_message_id,
+        }));
+        return { account: acct.label, from: acct.email, status: 'draft saved, not sent', ...draft };
+      },
+    },
+    {
+      name: 'send_email',
+      description: 'Send an email from the chosen inbox. Only works for inboxes the owner enabled for sending. Call it ONLY after the user has seen the exact recipients, subject and body and explicitly said to send; otherwise use draft_email.',
+      inputSchema: {
+        type: 'object',
+        properties: { ...composeProps, confirm: { type: 'boolean', description: 'Must be true: the user explicitly approved sending this exact email.' } },
+        required: ['account', 'body', 'confirm'],
+      },
+      annotations: { destructiveHint: true },
+      handler: async (args) => {
+        const config = loadConfig();
+        const acct = findAccount(config, args.account);
+        checkSend(acct, args);
+        const sent = await withProvider(acct, config, (provider) => provider.send({
+          to: args.to, cc: args.cc, bcc: args.bcc, subject: args.subject, body: args.body, replyToId: args.reply_to_message_id,
+        }));
+        return { account: acct.label, from: acct.email, status: 'sent', ...sent };
+      },
+    },
+  ];
+}

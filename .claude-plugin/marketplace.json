@@ -1,0 +1,15 @@
+{
+  "name": "better-monday",
+  "owner": {
+    "name": "Better Monday Services",
+    "url": "https://bettermondayservices.com"
+  },
+  "plugins": [
+    {
+      "name": "inbox-hub",
+      "source": "./",
+      "description": "Connect several email inboxes to Claude at once."
+    }
+  ],
+  "description": "Plugins from Better Monday Services."
+}

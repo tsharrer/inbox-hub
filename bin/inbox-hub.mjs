@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// Inbox Hub setup. With no arguments it opens the setup page in the browser;
+// the commands below are for people who prefer a terminal.
+
+import { readFileSync, realpathSync } from 'node:fs';
+import { stdin, stdout } from 'node:process';
+import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
+import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
+import {
+  IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, testInboxes,
+} from '../server/setup-core.mjs';
+
+const HELP = `Inbox Hub: connect several email inboxes to Claude.
+
+  inbox-hub                Open the setup page in your browser (easiest).
+
+Terminal commands:
+  add-gmail --label "Shop" [--email you@shop.com] [--client-file client_secret.json]
+  add-outlook --label "Shop" [--email you@shop.com] [--client-id APP_ID]
+  add-imap --label "Shop" --email you@shop.com [--preset ${Object.keys(IMAP_PRESETS).join('|')}]
+           [--imap-host H --imap-port 993 --smtp-host H --smtp-port 465] [--username U] [--password-env VAR]
+  list                     Show connected inboxes.
+  test [label]             Check that each inbox (or one) can be read.
+  allow-send <label>       Let Claude send (after your approval) from this inbox.
+  block-send <label>       Back to drafts only (the default).
+  rename <label> <new>     Change an inbox label.
+  remove <label>           Disconnect an inbox and forget its credentials.
+  export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
+  where                    Print the config file path.
+
+Common option: --display-name "Name" sets the From name on drafts and sends.
+`;
+
+function parseArgs(argv) {
+  const positional = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg.startsWith('--')) {
+      const key = arg.slice(2);
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) flags[key] = true;
+      else { flags[key] = next; i += 1; }
+    } else positional.push(arg);
+  }
+  return { positional, flags };
+}
+
+function ask(question, { hidden = false } = {}) {
+  if (!hidden || !stdin.isTTY) {
+    const rl = createInterface({ input: stdin, output: stdout });
+    return new Promise((resolve) => rl.question(question, (answer) => { rl.close(); resolve(answer.trim()); }));
+  }
+  return new Promise((resolve) => {
+    stdout.write(question);
+    stdin.setRawMode(true);
+    stdin.resume();
+    let value = '';
+    const onData = (chunk) => {
+      for (const char of chunk.toString('utf8')) {
+        if (char === '\r' || char === '\n') {
+          stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); stdout.write('\n');
+          resolve(value); return;
+        }
+        if (char === '\u0003') process.exit(130);
+        if (char === '\u007f') value = value.slice(0, -1); else value += char;
+      }
+    };
+    stdin.on('data', onData);
+  });
+}
+
+const showUrl = (what) => (url) => {
+  stdout.write(`\nOpening ${what}. If no browser opens, visit:\n\n${url}\n\nWaiting for you to approve...\n`);
+  openBrowser(url);
+};
+
+function connected(result) {
+  const { inbox } = result;
+  stdout.write(`${result.status === 'added' ? 'Connected' : 'Updated'} "${inbox.label}" (${inbox.email}). Drafts only; run: inbox-hub allow-send "${inbox.label}" to allow sending.\n`);
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const { positional, flags } = parseArgs(argv);
+  const [command, ...rest] = positional;
+  switch (command) {
+    case undefined:
+    case 'setup': {
+      const { startSetupServer } = await import('../server/setup-ui.mjs');
+      const setup = await startSetupServer({ open: !flags['no-open'] });
+      stdout.write(`Inbox Hub setup is open in your browser. If not, visit:\n\n${setup.url}\n\nPress Ctrl+C here when you're done.\n`);
+      await setup.closed;
+      return undefined;
+    }
+    case 'add-gmail': {
+      if (flags['client-file']) saveGoogleClient(readFileSync(flags['client-file'], 'utf8'));
+      if (flags['client-id']) saveGoogleClient({ client_id: flags['client-id'], client_secret: flags['client-secret'] });
+      const label = flags.label || await ask('Label for this inbox (e.g. "Better Monday"): ');
+      return connected(await connectGmail({ label, email: flags.email, displayName: flags['display-name'], onUrl: showUrl(`Google sign-in for "${label}"`) }));
+    }
+    case 'add-outlook': {
+      if (flags['client-id']) saveMicrosoftClient(flags['client-id']);
+      const label = flags.label || await ask('Label for this inbox: ');
+      return connected(await connectOutlook({ label, email: flags.email, displayName: flags['display-name'], onUrl: showUrl(`Microsoft sign-in for "${label}"`) }));
+    }
+    case 'add-imap': {
+      const label = flags.label || await ask('Label for this inbox: ');
+      const email = flags.email || await ask('Email address: ');
+      const password = flags['password-env'] ? undefined : await ask(`Password or app password for ${email} (hidden): `, { hidden: true });
+      return connected(await connectImap({
+        label, email, password, passwordEnv: flags['password-env'], username: flags.username, displayName: flags['display-name'],
+        preset: flags.preset, imapHost: flags['imap-host'], imapPort: flags['imap-port'], smtpHost: flags['smtp-host'], smtpPort: flags['smtp-port'],
+      }));
+    }
+    case 'list': {
+      const config = loadConfig();
+      if (!config.accounts.length) stdout.write('No inboxes connected yet. Run inbox-hub to open the setup page.\n');
+      for (const a of config.accounts.map(publicAccount)) {
+        stdout.write(`${a.label.padEnd(24)} ${String(a.email).padEnd(36)} ${a.provider.padEnd(8)} ${a.can_send ? 'drafts + send' : 'drafts only'}\n`);
+      }
+      return undefined;
+    }
+    case 'test': {
+      const results = await testInboxes(rest[0] ?? flags.label);
+      if (!results.length) stdout.write('No inboxes connected yet.\n');
+      for (const r of results) {
+        stdout.write(r.ok ? `OK    ${r.label} (${r.email}) latest: "${r.latest_subject ?? '(empty)'}"\n` : `FAIL  ${r.label} (${r.email}): ${r.error}\n`);
+      }
+      if (results.some((r) => !r.ok)) process.exitCode = 1;
+      return undefined;
+    }
+    case 'allow-send':
+    case 'block-send': {
+      const inbox = setAllowSend(rest[0] ?? flags.label, command === 'allow-send');
+      stdout.write(`"${inbox.label}": ${inbox.can_send ? 'Claude may send after you approve each email' : 'drafts only'}.\n`);
+      return undefined;
+    }
+    case 'rename': {
+      const inbox = renameInbox(rest[0], rest[1]);
+      stdout.write(`Renamed to "${inbox.label}".\n`);
+      return undefined;
+    }
+    case 'remove': {
+      const inbox = removeInbox(rest[0] ?? flags.label);
+      stdout.write(`Removed "${inbox.label}". For Google or Microsoft, also revoke access in that account's security settings.\n`);
+      return undefined;
+    }
+    case 'export': {
+      // One secret value for cloud or scheduled Claude runs (INBOX_HUB_ACCOUNTS). Contains credentials.
+      const config = loadConfig();
+      const only = rest.length ? rest.map((key) => findAccount(config, key)) : config.accounts;
+      process.stderr.write('This value contains your inbox credentials. Store it only as a secret.\n');
+      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only })).toString('base64')}\n`);
+      return undefined;
+    }
+    case 'where':
+      stdout.write(`${configPath()}\n`);
+      return undefined;
+    default:
+      stdout.write(HELP);
+      return undefined;
+  }
+}
+
+// Also true when launched through a symlink (for example from the plugin's bin folder on PATH).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  main().catch((error) => {
+    process.stderr.write(`inbox-hub: ${error.message}\n`);
+    process.exit(1);
+  });
+}

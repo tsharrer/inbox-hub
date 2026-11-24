@@ -1,0 +1,29 @@
+{
+  "manifest_version": "0.3",
+  "name": "inbox-hub",
+  "display_name": "Inbox Hub",
+  "version": "0.1.0",
+  "description": "Connect several email inboxes to Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and more.",
+  "long_description": "Inbox Hub lets Claude search, read and draft across all of your inboxes at once, with every email labeled by the inbox it came from. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
+  "author": { "name": "Better Monday Services", "url": "https://bettermondayservices.com" },
+  "homepage": "https://bettermondayservices.com",
+  "icon": ".claude-plugin/icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.mjs"] }
+  },
+  "tools": [
+    { "name": "open_inbox_setup", "description": "Open the setup page to connect and manage inboxes" },
+    { "name": "list_inboxes", "description": "List connected inboxes" },
+    { "name": "recent_email", "description": "What arrived recently across all inboxes" },
+    { "name": "search_email", "description": "Search all or chosen inboxes at once" },
+    { "name": "read_email", "description": "Read one message" },
+    { "name": "read_thread", "description": "Read a whole conversation" },
+    { "name": "draft_email", "description": "Save a draft or threaded reply in an inbox" },
+    { "name": "send_email", "description": "Send, only from inboxes you allowed and after your approval" }
+  ],
+  "keywords": ["email", "gmail", "outlook", "imap", "inbox", "briefing"],
+  "license": "Proprietary",
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=18.17" } }
+}
