@@ -5,6 +5,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { buildMessage, htmlToText, parseMessage, replySubject } from '../mime.mjs';
 import { toImapSearch } from '../query.mjs';
+import { unsubscribeLink } from '../chief.mjs';
 import { sendSmtp } from './smtp.mjs';
 import { caldavEvents } from './caldav.mjs';
 
@@ -226,7 +227,7 @@ export class ImapProvider {
     // Fetch a few extra when we must trim by exact time.
     const take = uids.slice(0, since || before ? maxResults * 3 : maxResults);
     if (!take.length) return unsupported.length ? Object.assign([], { unsupported }) : [];
-    const fields = 'BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)]';
+    const fields = 'BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE LIST-UNSUBSCRIBE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)]';
     const response = await client.command(`UID FETCH ${take.join(',')} (UID FLAGS INTERNALDATE ${fields} BODY.PEEK[TEXT]<0.3000>)`);
     let results = response.untagged.filter((u) => /^\* \d+ FETCH/i.test(u.text)).map((unit) => {
       const meta = fetchMeta(unit);
@@ -245,6 +246,7 @@ export class ImapProvider {
         snippet,
         unread: !meta.flags.some((f) => f.toLowerCase() === '\\seen'),
         labels: [folder],
+        ...(unsubscribeLink(preview.headers['list-unsubscribe']) ? { unsubscribe: unsubscribeLink(preview.headers['list-unsubscribe']) } : {}),
       };
     });
     if (since) results = results.filter((r) => !r.date || new Date(r.date) >= since);

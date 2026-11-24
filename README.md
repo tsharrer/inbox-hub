@@ -7,6 +7,17 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 - **Private by design:** sign-ins stay in a file on your computer (`~/.config/inbox-hub/accounts.json`, readable only by you). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
 - **No extra installs:** only Node.js 18 or newer. No npm packages.
 
+## Your email chief of staff
+
+- **Daily report**, emailed to the address you choose and shown in Claude: what needs you today, VIPs, new leads, who hasn't replied, today's schedule.
+- **Follow-ups**: emails you sent that nobody answered, with a friendly nudge drafted in the same thread.
+- **VIPs and house rules**: tell it who matters and how you like things handled ("anything about a permit is urgent"), in plain English.
+- **New leads vs cold pitches**: first-time senders are flagged, so a new customer never gets lost with the sales pitches.
+- **Noise cleanup**: which newsletters and promos fill your inboxes and which you never open, with the unsubscribe links to click.
+- **Drafts in your voice** (learned from your sent mail), **snippets** for answers you give over and over, **meeting prep** and a **weekly review**.
+
+Nothing runs in the background and nothing is sent without your approval.
+
 ## Use it on your phone too (optional)
 
 By default Inbox Hub runs on your computer and works in the Claude desktop app. To use your inboxes in Claude on the web and on your phone, with your computer off, run **Inbox Hub Cloud**: self-host it free on your own Cloudflare account, or have your provider host it for you. See [cloud/README.md](cloud/README.md).
@@ -22,6 +33,10 @@ By default Inbox Hub runs on your computer and works in the Claude desktop app. 
 | `read_email` | Full text of one message, with attachment names |
 | `read_thread` | A whole conversation, oldest first |
 | `calendar_events` | Upcoming events from every connected account's calendar, in time order, labeled by account |
+| `triage_email` | Recent mail sorted for you: VIPs, new senders (leads or cold pitches), bulk mail with unsubscribe links, calendar notices, plus your house rules |
+| `follow_ups` | Emails you sent that nobody has answered yet, with days waiting |
+| `noise_report` | Newsletters, promos and automated senders ranked by volume, with how many went unopened and their unsubscribe links |
+| `set_vips`, `set_house_rules`, `save_snippet` | Save your VIPs, plain-English rules and reusable answers (also on the setup page under **Your chief of staff**) |
 | `draft_email` | New message or threaded reply saved as a draft in that inbox, plain text or designed HTML |
 | `send_email` | Send, only for inboxes you allowed, and only with explicit confirmation |
 

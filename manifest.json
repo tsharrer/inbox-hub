@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "inbox-hub",
   "display_name": "Inbox Hub",
-  "version": "0.7.0",
-  "description": "Connect several email inboxes and their calendars to Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and more.",
-  "long_description": "Inbox Hub lets Claude search, read and draft across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
+  "version": "0.8.0",
+  "description": "Your email chief of staff in Claude: every inbox and calendar at once (Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and any IMAP), with daily reports, follow-ups, VIPs and cleanup.",
+  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
   "author": {
     "name": "Better Monday Services",
     "url": "https://bettermondayservices.com"
@@ -49,6 +49,30 @@
     {
       "name": "calendar_events",
       "description": "Upcoming events across all connected calendars"
+    },
+    {
+      "name": "triage_email",
+      "description": "Sort recent mail: needs reply, VIP, new leads, cold pitches, newsletters"
+    },
+    {
+      "name": "follow_ups",
+      "description": "Sent emails nobody has answered yet"
+    },
+    {
+      "name": "noise_report",
+      "description": "Newsletters and promos filling your inboxes, with unsubscribe links"
+    },
+    {
+      "name": "set_vips",
+      "description": "Save the people whose email always comes first"
+    },
+    {
+      "name": "set_house_rules",
+      "description": "Save your rules for handling email, in plain English"
+    },
+    {
+      "name": "save_snippet",
+      "description": "Save a reusable answer for drafts"
     },
     {
       "name": "draft_email",

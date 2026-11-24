@@ -379,6 +379,18 @@ describe('imap provider', () => {
     } finally { await provider.close(); }
   });
 
+  test('chief tools find the Sent folder by its special-use flag', async () => {
+    const previous = loadConfig();
+    saveConfig({ oauthClients: {}, accounts: [account()] });
+    try {
+      const tools = createTools({ connect: connect(), now: () => new Date('2026-11-30T12:00:00Z'), openSetup: false });
+      const result = await tools.find((t) => t.name === 'follow_ups').handler({ days: 30 });
+      assert.equal(result.errors, undefined);
+      assert.ok(imap.state.commands.some((c) => c === 'EXAMINE "Sent Items"'), 'searched the special-use Sent folder');
+      assert.ok(result.checked.sent >= 1);
+    } finally { saveConfig(previous); }
+  });
+
   test('wrong password fails clearly', async () => {
     const provider = new ImapProvider({ ...account(), password: 'nope' }, { connect: connect() });
     await assert.rejects(provider.search({}), /LOGIN failed/);
@@ -490,7 +502,7 @@ describe('mcp server', () => {
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
       const list = await call(2, 'tools/list', {});
       assert.deepEqual(list.result.tools.map((t) => t.name),
-        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'calendar_events', 'draft_email', 'send_email']);
+        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'calendar_events', 'triage_email', 'follow_ups', 'noise_report', 'set_vips', 'set_house_rules', 'save_snippet', 'draft_email', 'send_email']);
       const inboxes = await call(3, 'tools/call', { name: 'list_inboxes', arguments: {} });
       const payload = JSON.parse(inboxes.result.content[0].text);
       assert.equal(payload.inboxes.length, 2);

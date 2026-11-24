@@ -136,7 +136,8 @@ describe('inbox cloud', () => {
     const list = await (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
     const names = list.result.tools.map((t) => t.name);
     assert.ok(names.includes('recent_email') && names.includes('calendar_events'));
-    assert.ok(!names.includes('open_inbox_setup'));
+    assert.ok(!names.includes('open_inbox_setup') && !names.includes('set_vips') && !names.includes('set_house_rules'));
+    assert.ok(names.includes('follow_ups') && names.includes('triage_email') && names.includes('noise_report'));
 
     const inboxes = JSON.parse((await (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_inboxes', arguments: {} } })).json()).result.content[0].text);
     assert.deepEqual(inboxes.inboxes.map((i) => i.label), ['Good Shop', 'Bad Shop']);

@@ -1,6 +1,6 @@
 // Gmail / Google Workspace through the Gmail REST API with a per-account OAuth refresh token.
-
 import { buildMessage, htmlToText, replySubject } from '../mime.mjs';
+import { unsubscribeLink } from '../chief.mjs';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -64,7 +64,7 @@ export class GmailProvider {
     if (query) params.set('q', query);
     const list = await this.api(`/messages?${params}`);
     const ids = (list.messages ?? []).map((m) => m.id);
-    const headers = ['From', 'To', 'Subject', 'Date'].map((h) => `metadataHeaders=${h}`).join('&');
+    const headers = ['From', 'To', 'Subject', 'Date', 'List-Unsubscribe'].map((h) => `metadataHeaders=${h}`).join('&');
     const messages = await Promise.all(ids.map((id) => this.api(`/messages/${id}?format=metadata&${headers}`)));
     return messages.map((message) => {
       const h = headerMap(message.payload?.headers);
@@ -78,6 +78,8 @@ export class GmailProvider {
         snippet: decodeEntities(message.snippet ?? ''),
         unread: (message.labelIds ?? []).includes('UNREAD'),
         labels: (message.labelIds ?? []).filter((l) => !l.startsWith('CATEGORY_') && l !== 'UNREAD'),
+        ...(unsubscribeLink(h['list-unsubscribe']) ? { unsubscribe: unsubscribeLink(h['list-unsubscribe']) } : {}),
+        ...((message.labelIds ?? []).some((l) => l === 'CATEGORY_PROMOTIONS' || l === 'CATEGORY_UPDATES') ? { bulk: true } : {}),
       };
     });
   }

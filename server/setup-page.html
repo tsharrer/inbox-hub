@@ -50,8 +50,9 @@
   a { color: var(--accent); }
   label { display: block; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
   .hint { font-weight: 400; color: var(--muted); }
-  input, select { width: 100%; font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
   .actions { margin-top: 16px; }
@@ -99,6 +100,31 @@
       <label class="toggle" style="margin-top:12px;font-weight:400"><input type="checkbox" id="rp-chat" checked> Also show the report here in Claude, where you chat with it</label>
       <label class="toggle" style="margin-top:6px;font-weight:400"><input type="checkbox" id="rp-lock" checked> Only let this inbox send to that address (recommended)</label>
       <div class="actions row"><button class="primary" type="submit">Save daily report</button><button type="button" id="rp-off" hidden>Turn off</button></div>
+      <div class="msg" hidden></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="chief-h" id="chief-card" hidden>
+    <h2 id="chief-h">Your chief of staff</h2>
+    <p class="sub" style="margin:-6px 0 14px">Tell Claude who matters, how you like your email handled, and the answers you give over and over. You can also just tell Claude in the chat.</p>
+    <form id="form-chief">
+      <label for="cs-vips">VIPs: people or whole companies whose email always comes first</label>
+      <textarea id="cs-vips" placeholder="ana@bestclient.com&#10;@county.gov"></textarea>
+      <label for="cs-rules" style="margin-top:12px">House rules, one per line</label>
+      <textarea id="cs-rules" placeholder="Anything about a permit or inspection is urgent.&#10;Vendor promos can wait for the weekly review."></textarea>
+      <div class="actions row"><button class="primary" type="submit">Save VIPs and rules</button></div>
+      <div class="msg" hidden></div>
+    </form>
+    <form id="form-snippet" style="margin-top:18px">
+      <h3 style="margin:0 0 6px;font-size:15px">Snippets: saved answers Claude uses in drafts</h3>
+      <div id="snippet-list"></div>
+      <div class="grid2" style="margin-top:8px">
+        <div><label for="sn-name">Name</label><input id="sn-name" placeholder="Pricing"></div>
+        <div></div>
+      </div>
+      <label for="sn-text" style="margin-top:8px">Text</label>
+      <textarea id="sn-text" placeholder="Our websites start at $500 and take about two weeks."></textarea>
+      <div class="actions row"><button class="primary" type="submit">Save snippet</button></div>
       <div class="msg" hidden></div>
     </form>
   </section>
@@ -462,12 +488,55 @@
     document.getElementById('ms-signin').hidden = !state.microsoft_ready;
   }
 
+  function renderChief() {
+    document.getElementById('chief-card').hidden = !state.inboxes.length;
+    var vips = document.getElementById('cs-vips');
+    var rules = document.getElementById('cs-rules');
+    if (document.activeElement !== vips) vips.value = (state.vips || []).join('\n');
+    if (document.activeElement !== rules) rules.value = (state.rules || []).join('\n');
+    var list = document.getElementById('snippet-list');
+    list.textContent = '';
+    (state.snippets || []).forEach(function (snippet) {
+      list.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0' }, [
+        el('span', { text: snippet.name, title: snippet.text }),
+        el('span', { class: 'row' }, [
+          el('button', { type: 'button', text: 'Edit', onclick: function () { document.getElementById('sn-name').value = snippet.name; document.getElementById('sn-text').value = snippet.text; document.getElementById('sn-text').focus(); } }),
+          el('button', { type: 'button', text: 'Delete', onclick: function () { api('/api/snippet', { name: snippet.name, text: '' }).then(refresh).catch(function (e) { show(document.getElementById('form-snippet'), 'bad', e.message); }); } })
+        ])
+      ]));
+    });
+  }
+
+  document.getElementById('form-chief').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var lines = function (id) { return document.getElementById(id).value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean); };
+    busy(form, true, 'Saving…');
+    api('/api/vips', { vips: lines('cs-vips') })
+      .then(function () { return api('/api/rules', { rules: lines('cs-rules') }); })
+      .then(function () { show(form, 'ok', 'Saved. Claude uses these in every briefing and sort.'); return refresh(); })
+      .catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
+  });
+
+  document.getElementById('form-snippet').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var name = document.getElementById('sn-name').value.trim();
+    var text = document.getElementById('sn-text').value.trim();
+    if (!name || !text) { show(form, 'bad', 'Give the snippet a name and some text.'); return; }
+    busy(form, true, 'Saving…');
+    api('/api/snippet', { name: name, text: text })
+      .then(function () { document.getElementById('sn-name').value = ''; document.getElementById('sn-text').value = ''; show(form, 'ok', 'Saved "' + name + '".'); return refresh(); })
+      .catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
+  });
+
   function refresh() {
     return api('/api/status').then(function (data) {
       state = data;
       document.getElementById('cfg').textContent = data.config_file ? ' (' + data.config_file + ')' : '';
       renderInboxes();
       renderReport();
+      renderChief();
       document.getElementById('export-card').hidden = !state.inboxes.length;
       renderHosting();
       renderPanels();
