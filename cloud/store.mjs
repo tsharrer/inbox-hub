@@ -1,5 +1,5 @@
 // Optional Cloudflare KV storage (binding INBOX_STORE), used when someone other than
-// the inbox owner runs the server, e.g. Better Monday hosting it for a customer.
+// the inbox owner runs the server, for example a provider hosting it for a customer.
 // The owner uploads their inboxes and picks their passphrase on /setup in their own
 // browser, so the host never has to handle those values. Inbox sign-ins are stored
 // encrypted (AES-GCM, key derived from SIGNING_KEY); the passphrase only as a PBKDF2 hash.

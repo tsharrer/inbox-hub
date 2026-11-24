@@ -8,10 +8,12 @@ import { OutlookProvider } from './providers/outlook.mjs';
 import { addressList, bareAddress } from './mime.mjs';
 import { emailsIn, findFollowUps, looksAutomated, noiseSummary, vipMatch } from './chief.mjs';
 import { setRules, setSnippet, setVips } from './preferences.mjs';
+import { createUpdateNotifier, licenseFrom } from './updates.mjs';
 
 const MAX_BODY_CHARS = 20_000;
 
-export function createTools({ fetchImpl, connect, now = () => new Date(), env = process.env, openSetup = true } = {}) {
+export function createTools({ fetchImpl, connect, now = () => new Date(), env = process.env, openSetup = true, install = 'desktop', updates } = {}) {
+  const updateNotice = createUpdateNotifier({ install, fetchImpl, ...(updates !== undefined ? { updates } : {}) });
   const gmailCache = new Map();
   const outlookCache = new Map();
 
@@ -176,7 +178,8 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       annotations: { readOnlyHint: true },
       handler: async () => {
         const config = loadConfig();
-        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), vips: config.vips ?? [], house_rules: config.rules ?? [], snippets: config.snippets ?? [], config_file: configPath() };
+        const update = await updateNotice(licenseFrom(config, env)).catch(() => null);
+        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), vips: config.vips ?? [], house_rules: config.rules ?? [], snippets: config.snippets ?? [], config_file: configPath(), ...(update ? { update } : {}) };
       },
     },
     {

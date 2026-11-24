@@ -324,7 +324,7 @@ export function setDailyReport({ sendTo, from, showInChat = true, lock = true } 
 // hosted copy or a scheduled run. It contains passwords: only paste it into a secret.
 export function exportInboxes() {
   const config = loadConfig();
-  const value = { version: 1, oauthClients: config.oauthClients, accounts: config.accounts, ...(config.dailyReport ? { dailyReport: config.dailyReport } : {}), ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}) };
+  const value = { version: 1, oauthClients: config.oauthClients, accounts: config.accounts, ...(config.dailyReport ? { dailyReport: config.dailyReport } : {}), ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.license ? { license: config.license } : {}) };
   return { value: Buffer.from(JSON.stringify(value)).toString('base64'), inboxes: config.accounts.length };
 }
 

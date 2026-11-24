@@ -67,6 +67,7 @@
   .toggle input { width: auto; }
   footer { color: var(--muted); font-size: 14px; }
   code { font-size: 13px; background: var(--chip); padding: 1px 5px; border-radius: 5px; word-break: break-all; }
+  .update-banner { border: 2px solid var(--sun); background: var(--sun-soft); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -79,6 +80,12 @@
       <p class="sub">Connect your email inboxes and calendars so Claude can work across all of them at once.</p>
     </div>
   </header>
+
+  <section class="card update-banner" id="update-banner" role="status" aria-live="polite" hidden>
+    <h2 style="margin-bottom:6px"><span id="ub-title">A new version of Inbox Hub is ready</span></h2>
+    <ul id="ub-notes" style="margin:0 0 12px;padding-left:20px"></ul>
+    <div class="row"><button class="primary" type="button" id="ub-install">Update</button><span class="hint" id="ub-status" style="font-size:14px"></span></div>
+  </section>
 
   <section class="card" aria-labelledby="inboxes-h">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -309,6 +316,18 @@
     </div>
   </section>
 
+  <section class="card" aria-labelledby="updates-h" id="updates-card" hidden>
+    <h2 id="updates-h">Updates</h2>
+    <p class="sub" style="margin:-6px 0 14px">You're on Inbox Hub <b id="up-version"></b>. Add your license key and Inbox Hub tells you when a new version is ready. It's on your receipt and on the page you downloaded Inbox Hub from.</p>
+    <form id="form-license">
+      <label for="lic">License key <span class="hint" id="lic-saved"></span></label>
+      <input id="lic" name="license" autocomplete="off" spellcheck="false" placeholder="IHUB-XXXX-XXXX-XXXX-XXXX-XXXX">
+      <div class="actions row"><button class="primary" type="submit">Save key</button><button type="button" id="up-check">Check for updates</button></div>
+      <div class="msg" hidden></div>
+    </form>
+    <p class="sub" style="font-size:13px;margin-top:10px">Update checks send only your license key and version number to <span class="up-name"></span>, never anything from your inboxes. Inbox Hub Cloud on your own Cloudflare: run <code>inbox-hub update --cloud</code> on the computer you set it up from.</p>
+  </section>
+
   <section class="card" aria-labelledby="use-h">
     <h2 id="use-h">Then just ask Claude</h2>
     <ul style="margin:0;padding-left:20px">
@@ -321,7 +340,7 @@
   </section>
 
   <footer>
-    <p>Your sign-ins are saved only on this computer<span id="cfg"></span>. Nothing is sent to any other server. You can close this tab when you're done.</p>
+    <p>Your sign-ins are saved only on this computer<span id="cfg"></span> and are never sent to any other server. You can close this tab when you're done.</p>
   </footer>
 </main>
 
@@ -540,6 +559,7 @@
       document.getElementById('export-card').hidden = !state.inboxes.length;
       renderHosting();
       renderPanels();
+      renderUpdates();
     }).catch(function (e) {
       document.getElementById('inboxes').textContent = e.message + ' Ask Claude to open Inbox Hub setup again.';
     });
@@ -670,6 +690,69 @@
 
   document.getElementById('test-all').addEventListener('click', function () {
     Array.prototype.forEach.call(document.querySelectorAll('.inbox .row button:first-child'), function (b) { b.click(); });
+  });
+
+  // Updates: a copy with no update address (UPDATES = null) hides all of this and never checks.
+  var updateChecked = false;
+  function renderUpdates() {
+    var u = state.updates || {};
+    document.getElementById('updates-card').hidden = !u.enabled;
+    if (!u.enabled) return;
+    document.getElementById('up-version').textContent = u.version || '';
+    document.getElementById('lic-saved').textContent = u.license ? '(saved: ' + u.license + ')' : '';
+    Array.prototype.forEach.call(document.querySelectorAll('.up-name'), function (n) { n.textContent = (u.from && u.from.name) || 'the seller'; });
+    if (u.license && !updateChecked) { updateChecked = true; checkUpdates(false); }
+  }
+
+  function showUpdate(r) {
+    var banner = document.getElementById('update-banner');
+    banner.hidden = !r.update_available;
+    if (!r.update_available) return;
+    document.getElementById('ub-title').textContent = 'Inbox Hub ' + r.latest + ' is ready (you have ' + r.current + ')';
+    var notes = document.getElementById('ub-notes');
+    notes.textContent = '';
+    (r.changes || []).forEach(function (c) { (c.notes || []).forEach(function (n) { notes.appendChild(el('li', { text: n })); }); });
+  }
+
+  function checkUpdates(loud) {
+    var form = document.getElementById('form-license');
+    if (loud) show(form, 'info', 'Checking…');
+    return api('/api/update/check', {}).then(function (r) {
+      showUpdate(r);
+      if (!loud) return;
+      if (r.needs_license) show(form, 'info', 'Add your license key first.');
+      else if (r.error) show(form, 'bad', r.error);
+      else show(form, 'ok', r.update_available ? 'Inbox Hub ' + r.latest + ' is ready. Click Update at the top of this page.' : 'You have the newest version (' + r.current + ').');
+    }).catch(function (e) { if (loud) show(form, 'bad', e.message); });
+  }
+
+  document.getElementById('form-license').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    busy(form, true, 'Saving…');
+    api('/api/license', { license: document.getElementById('lic').value })
+      .then(function (r) {
+        document.getElementById('lic').value = '';
+        var c = r.check || {};
+        if (r.removed) show(form, 'ok', 'License key removed. Inbox Hub won\'t check for updates.');
+        else if (c.license_invalid) show(form, 'bad', c.error);
+        else if (c.error) show(form, 'info', 'Saved. ' + c.error);
+        else { show(form, 'ok', c.update_available ? 'Saved. Inbox Hub ' + c.latest + ' is ready: click Update at the top.' : 'Saved. You have the newest version.'); showUpdate(c); }
+        return refresh();
+      })
+      .catch(function (e) { show(form, 'bad', e.message); })
+      .finally(function () { busy(form, false); });
+  });
+  document.getElementById('up-check').addEventListener('click', function () { checkUpdates(true); });
+
+  document.getElementById('ub-install').addEventListener('click', function () {
+    var button = this;
+    var status = document.getElementById('ub-status');
+    button.disabled = true; status.textContent = 'Downloading…';
+    api('/api/update/install', {}).then(function (r) {
+      if (r.up_to_date) { status.textContent = 'You already have the newest version.'; return; }
+      status.textContent = 'Downloaded to ' + r.saved_to + '. Claude is opening it: click Install, and Inbox Hub ' + r.version + ' replaces this version. Your inboxes and settings stay as they are. If nothing opens, double-click that file.';
+    }).catch(function (e) { status.textContent = e.message; button.disabled = false; });
   });
 
   refresh();

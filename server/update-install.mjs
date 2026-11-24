@@ -1,0 +1,100 @@
+// Desktop side of updates: saving the license key, downloading a new installer and opening it
+// in Claude, and fetching a new self-host package for Inbox Hub Cloud. Claude desktop extensions
+// can't replace themselves silently, so the user always clicks Install in Claude.
+
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { loadConfig, saveConfig } from './config.mjs';
+import { UPDATES } from './branding.mjs';
+import { VERSION } from './version.mjs';
+import { checkForUpdate, licenseFrom, maskLicenseKey, normalizeLicenseKey } from './updates.mjs';
+import { readZip } from './zip.mjs';
+
+export function updateStatus() {
+  const config = loadConfig();
+  const key = licenseFrom(config, process.env);
+  return {
+    enabled: Boolean(UPDATES?.endpoint),
+    version: VERSION,
+    license: maskLicenseKey(key),
+    from: UPDATES?.endpoint ? { name: UPDATES.name, contact: UPDATES.contact } : null,
+  };
+}
+
+// Saves (or with "" removes) the license key, then checks it right away so a typo shows at once.
+export async function setLicense(input, { fetchImpl } = {}) {
+  if (!UPDATES?.endpoint) throw new Error('This copy of Inbox Hub doesn\'t use license keys or check for updates.');
+  const key = normalizeLicenseKey(input);
+  const config = loadConfig();
+  if (key) config.license = key; else delete config.license;
+  saveConfig(config);
+  if (!key) return { ...updateStatus(), removed: true };
+  const check = await checkForUpdate({ licenseKey: key, fetchImpl });
+  return { ...updateStatus(), check };
+}
+
+export async function checkNow({ install = 'desktop', fetchImpl } = {}) {
+  return checkForUpdate({ licenseKey: licenseFrom(loadConfig(), process.env), install, fetchImpl });
+}
+
+async function download(check, fetchImpl) {
+  if (!check.download?.url) throw new Error('No download link came back. Try again in a minute.');
+  const doFetch = fetchImpl ?? globalThis.fetch;
+  const response = await doFetch(check.download.url);
+  if (!response.ok) throw new Error(`The download failed (${response.status}). Try again, or email ${UPDATES.contact}.`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  if (check.download.sha256 && digest !== check.download.sha256) throw new Error('The download was damaged on the way (checksum mismatch). Nothing was installed. Try again.');
+  return bytes;
+}
+
+function downloadsDir() {
+  const folder = join(homedir(), 'Downloads');
+  return existsSync(folder) ? folder : tmpdir();
+}
+
+// Downloads the newest installer and opens it, which shows Claude's own Install button.
+export async function installDesktopUpdate({ fetchImpl, folder = downloadsDir(), open, force = false } = {}) {
+  const key = licenseFrom(loadConfig(), process.env);
+  if (!key) throw new Error('Add your license key first. It\'s on your receipt and the page you downloaded Inbox Hub from.');
+  const check = await checkForUpdate({ licenseKey: key, install: 'desktop', includeDownload: force, fetchImpl });
+  if (check.error) throw new Error(check.error);
+  if (!check.update_available && !force) return { up_to_date: true, version: VERSION };
+  const bytes = await download(check, fetchImpl);
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `inbox-hub-${check.latest}.mcpb`);
+  writeFileSync(file, bytes);
+  if (open) open(file);
+  return { saved_to: file, version: check.latest, changes: check.changes ?? [] };
+}
+
+// Downloads the newest self-host package into a new folder, keeping your existing Cloudflare
+// settings file (worker name, KV id) when you say where your current copy is.
+export async function fetchCloudUpdate({ fetchImpl, into, previous, force = false } = {}) {
+  const key = licenseFrom(loadConfig(), process.env);
+  if (!key) throw new Error('Add your license key first: inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX');
+  const check = await checkForUpdate({ licenseKey: key, install: 'cloud', includeDownload: force, fetchImpl });
+  if (check.error) throw new Error(check.error);
+  if (!check.update_available && !force) return { up_to_date: true, version: VERSION };
+  const files = readZip(await download(check, fetchImpl));
+  const target = resolve(into ?? `inbox-hub-cloud-${check.latest}`);
+  if (existsSync(join(target, 'cloud'))) throw new Error(`${target} already has a copy. Choose another folder with --into.`);
+  const strip = files.every((f) => f.name.startsWith('inbox-hub-selfhost/')) ? 'inbox-hub-selfhost/'.length : 0;
+  for (const { name, data } of files) {
+    const path = join(target, name.slice(strip));
+    if (!path.startsWith(target)) throw new Error(`Unsafe path in update: ${name}`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, data);
+  }
+  let keptConfig = null;
+  const old = previous ? resolve(previous, 'cloud', 'wrangler.jsonc') : null;
+  if (old && existsSync(old)) {
+    // The new version's own settings file stays next to yours, in case a release adds a setting.
+    copyFileSync(join(target, 'cloud', 'wrangler.jsonc'), join(target, 'cloud', 'wrangler.new-default.jsonc'));
+    copyFileSync(old, join(target, 'cloud', 'wrangler.jsonc'));
+    keptConfig = old;
+  }
+  return { folder: target, version: check.latest, kept_settings_from: keptConfig, changes: check.changes ?? [] };
+}

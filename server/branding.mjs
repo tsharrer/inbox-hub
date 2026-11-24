@@ -5,3 +5,13 @@ export const HOSTED_BY = {
   name: 'Better Monday',
   contact: 'hello@bettermondayservices.com',
 };
+
+// Where this copy checks for new versions with the buyer's license key. Only the key, the
+// version number and how it's installed (desktop or cloud) are sent; never anything about inboxes.
+// Set it to null in copies you give away or resell: then Inbox Hub never checks for updates and
+// never contacts anyone but the user's own email and calendar providers.
+export const UPDATES = {
+  endpoint: 'https://bettermondayservices.com/api/inbox-hub/update',
+  name: 'Better Monday',
+  contact: 'hello@bettermondayservices.com',
+};

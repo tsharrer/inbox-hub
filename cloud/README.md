@@ -26,6 +26,8 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 
    - `npx wrangler secret put SIGNING_KEY --config cloud/wrangler.jsonc`: 48+ random characters, for example the output of `openssl rand -base64 48`.
 5. In Claude, open [Settings → Connectors](https://claude.ai/settings/connectors), click **Add custom connector**, name it **Inbox Hub**, paste `https://inbox-hub.<you>.workers.dev/mcp`, click **Connect**, and type your passphrase.
 
+To update to a new version later, run `node bin/inbox-hub.mjs update --cloud` from this folder (with your license key saved: `node bin/inbox-hub.mjs license IHUB-...`). It downloads the new version into a new folder, keeps your `cloud/wrangler.jsonc`, and redeploys after you say yes. Your secrets stay in Cloudflare. To have Claude tell you about new versions, also set `npx wrangler secret put INBOX_HUB_LICENSE --config cloud/wrangler.jsonc` (or include the key in your desktop copy before **Create and copy**).
+
 To change inboxes later, change them on the desktop setup page, copy again, and repeat the `INBOX_HUB_ACCOUNTS` command.
 
 ## Hosting for a customer (providers)

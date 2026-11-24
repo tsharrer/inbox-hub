@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createMcpServer } from './mcp.mjs';
 import { createTools } from './tools.mjs';
 import { CHIEF_INSTRUCTIONS } from './chief.mjs';
+import { loadConfig } from './config.mjs';
+import { createUpdateNotifier, licenseFrom } from './updates.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -22,3 +24,11 @@ const server = createMcpServer({
 });
 
 server.listen();
+
+// Check for a new version shortly after Claude starts Inbox Hub (only with a license key, and only
+// in copies that have an update address). The answer is cached, so list_inboxes can mention it.
+setTimeout(() => {
+  try {
+    createUpdateNotifier()(licenseFrom(loadConfig(), process.env)).catch(() => {});
+  } catch { /* never let an update check disturb email */ }
+}, 5000).unref();
