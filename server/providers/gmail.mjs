@@ -3,6 +3,7 @@ import { buildMessage, htmlToText, replySubject } from '../mime.mjs';
 import { unsubscribeLink } from '../chief.mjs';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const BATCH_URL = 'https://gmail.googleapis.com/batch/gmail/v1';
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GMAIL_SCOPES = [
@@ -59,13 +60,42 @@ export class GmailProvider {
     return data;
   }
 
+  // Several GETs in one HTTP request (Gmail batch API). A hosted copy on Cloudflare's free
+  // plan may make only 50 outgoing requests per call, so 25 messages must not cost 25 requests.
+  // Falls back to one request each if the batch endpoint fails.
+  async getMany(paths) {
+    if (paths.length < 3) return Promise.all(paths.map((p) => this.api(p)));
+    try {
+      const boundary = `ih-batch-${Math.random().toString(36).slice(2)}`;
+      const body = `${paths.map((p, i) => `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <item${i}>\r\n\r\nGET /gmail/v1/users/me${p}\r\n\r\n`).join('')}--${boundary}--`;
+      const response = await this.fetch(BATCH_URL, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await this.token()}`, 'content-type': `multipart/mixed; boundary=${boundary}` },
+        body,
+      });
+      const type = response.headers?.get?.('content-type') ?? '';
+      const replyBoundary = type.match(/boundary="?([^";]+)"?/i)?.[1];
+      if (!response.ok || !replyBoundary) throw new Error('batch unavailable');
+      const results = parseBatch(await response.text(), replyBoundary);
+      return paths.map((p, i) => {
+        const r = results.get(`item${i}`);
+        if (!r) throw new Error('batch reply incomplete');
+        if (r.status >= 400) throw new Error(`Gmail API ${r.status}: ${r.body?.error?.message || 'request failed'}`);
+        return r.body;
+      });
+    } catch (error) {
+      if (/^Gmail API \d/.test(error.message)) throw error;
+      return Promise.all(paths.map((p) => this.api(p)));
+    }
+  }
+
   async search({ query = '', maxResults = 10 }) {
     const params = new URLSearchParams({ maxResults: String(maxResults) });
     if (query) params.set('q', query);
     const list = await this.api(`/messages?${params}`);
     const ids = (list.messages ?? []).map((m) => m.id);
     const headers = ['From', 'To', 'Subject', 'Date', 'List-Unsubscribe'].map((h) => `metadataHeaders=${h}`).join('&');
-    const messages = await Promise.all(ids.map((id) => this.api(`/messages/${id}?format=metadata&${headers}`)));
+    const messages = await this.getMany(ids.map((id) => `/messages/${id}?format=metadata&${headers}`));
     return messages.map((message) => {
       const h = headerMap(message.payload?.headers);
       return {
@@ -173,6 +203,21 @@ export class GmailProvider {
   }
 
   async close() {}
+}
+
+// Parses a Gmail batch reply into Content-ID -> { status, body }.
+export function parseBatch(text, boundary) {
+  const out = new Map();
+  for (const part of text.split(`--${boundary}`)) {
+    const id = part.match(/Content-ID:\s*<?response-([^>\s]+)>?/i)?.[1];
+    const status = Number(part.match(/HTTP\/1\.1 (\d{3})/)?.[1]);
+    if (!id || !status) continue;
+    const start = part.indexOf('{');
+    let body = {};
+    if (start !== -1) { try { body = JSON.parse(part.slice(start, part.lastIndexOf('}') + 1)); } catch { body = {}; } }
+    out.set(id, { status, body });
+  }
+  return out;
 }
 
 function headerMap(headers = []) {

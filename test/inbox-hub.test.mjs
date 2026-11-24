@@ -267,7 +267,8 @@ function startImapMock() {
             const m = state.messages.find((x) => x.uid === uid);
             if (!m) continue;
             const seq = state.messages.indexOf(m) + 1;
-            const head = `* ${seq} FETCH (UID ${uid} FLAGS (${m.flags.join(' ')}) INTERNALDATE "${m.date}"`;
+            const extra = /RFC822\.SIZE/.test(args) ? ` RFC822.SIZE ${m.size ?? Buffer.byteLength(m.raw)} BODYSTRUCTURE (${m.structure ?? 'NIL'})` : '';
+            const head = `* ${seq} FETCH (UID ${uid} FLAGS (${m.flags.join(' ')}) INTERNALDATE "${m.date}"${extra}`;
             if (/BODY\.PEEK\[\]/.test(args)) {
               const bytes = Buffer.from(m.raw);
               socket.write(Buffer.concat([Buffer.from(`${head} BODY[] {${bytes.length}}\r\n`), bytes, Buffer.from(')\r\n')]));
@@ -389,6 +390,20 @@ describe('imap provider', () => {
       assert.ok(imap.state.commands.some((c) => c === 'EXAMINE "Sent Items"'), 'searched the special-use Sent folder');
       assert.ok(result.checked.sent >= 1);
     } finally { saveConfig(previous); }
+  });
+
+  test('large messages are read partially and still list attachment names', async () => {
+    const provider = new ImapProvider(account(), { connect: connect() });
+    const m = imap.state.messages[0];
+    m.size = 15_000_000;
+    m.structure = '("TEXT" "PLAIN" NIL NIL NIL "7BIT" 8 1)("APPLICATION" "PDF" ("NAME" "Signed contract.pdf") NIL NIL "BASE64" 14999000) "MIXED"';
+    try {
+      const read = await provider.read({ id: 'INBOX/7' });
+      assert.ok(imap.state.commands.some((c) => /BODY\.PEEK\[\]<0\.400000>/.test(c)), 'asks for the first 400 KB only');
+      assert.deepEqual(read.attachments.map((a) => a.filename), ['Signed contract.pdf']);
+      assert.match(read.note, /Large message \(14648 KB\)/);
+      assert.match(read.body, /Old body/);
+    } finally { delete m.size; delete m.structure; await provider.close(); }
   });
 
   test('wrong password fails clearly', async () => {

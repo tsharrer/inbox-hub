@@ -3,7 +3,7 @@
 
 import net from 'node:net';
 import tls from 'node:tls';
-import { buildMessage, htmlToText, parseMessage, replySubject } from '../mime.mjs';
+import { buildMessage, decodeHeaderValue, htmlToText, parseMessage, replySubject } from '../mime.mjs';
 import { toImapSearch } from '../query.mjs';
 import { unsubscribeLink } from '../chief.mjs';
 import { sendSmtp } from './smtp.mjs';
@@ -131,6 +131,13 @@ function fetchSections(unit) {
     index += 1;
   }
   return sections;
+}
+
+const READ_LIMIT = 400_000;
+
+function structureFilenames(text) {
+  const names = [...String(text).matchAll(/"(?:FILENAME|NAME)" "((?:[^"\\]|\\.)*)"/gi)].map((m) => decodeHeaderValue(m[1].replace(/\\(.)/g, '$1')));
+  return [...new Set(names)].filter(Boolean);
 }
 
 function fetchMeta(unit) {
@@ -261,16 +268,27 @@ export class ImapProvider {
     const { folder, uid } = splitId(id);
     const client = await this.session();
     await client.command(`EXAMINE ${imapQuote(folder)}`);
-    const { untagged } = await client.command(`UID FETCH ${uid} (UID FLAGS INTERNALDATE BODY.PEEK[])`);
+    // Only the first READ_LIMIT bytes: the text comes first, and a 15 MB attachment would
+    // otherwise cost a hosted copy far more CPU than Cloudflare's free plan allows.
+    const { untagged } = await client.command(`UID FETCH ${uid} (UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[]<0.${READ_LIMIT}>)`);
     const unit = untagged.find((u) => /^\* \d+ FETCH/i.test(u.text));
     if (!unit) throw new Error(`Message ${id} was not found (it may have been moved or deleted).`);
-    return { unit, raw: fetchSections(unit)['BODY[]'] ?? Buffer.alloc(0), folder, uid };
+    const raw = fetchSections(unit)['BODY[]'] ?? Buffer.alloc(0);
+    const size = Number(unit.text.match(/RFC822\.SIZE (\d+)/i)?.[1]) || raw.length;
+    return { unit, raw, folder, uid, truncated: size > raw.length, size };
   }
 
   async read({ id }) {
-    const { unit, raw, folder, uid } = await this.fetchRaw(id);
+    const { unit, raw, folder, uid, truncated, size } = await this.fetchRaw(id);
     const meta = fetchMeta(unit);
     const message = parseMessage(raw);
+    if (truncated) {
+      // Attachment names from the structure, since their bytes were not downloaded.
+      const known = new Set(message.attachments.map((a) => a.filename));
+      for (const name of structureFilenames(unit.text)) {
+        if (!known.has(name)) { message.attachments.push({ filename: name }); known.add(name); }
+      }
+    }
     const h = message.headers;
     return {
       id: `${folder}/${uid}`,
@@ -284,6 +302,7 @@ export class ImapProvider {
       unread: !meta.flags.some((f) => f.toLowerCase() === '\\seen'),
       body: message.text.trim() || htmlToText(message.html),
       attachments: message.attachments,
+      ...(truncated ? { note: `Large message (${Math.round(size / 1024)} KB): only the start was downloaded; attachments are listed by name.` } : {}),
       message_id_header: h['message-id'] ?? '',
     };
   }

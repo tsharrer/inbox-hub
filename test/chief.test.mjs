@@ -93,6 +93,40 @@ function fakeMailbox() {
   };
 }
 
+// Wraps a fake Gmail with the batch endpoint, counting HTTP requests.
+function withBatch(inner) {
+  const counts = { requests: 0, batches: 0 };
+  const fetchImpl = async (url, options = {}) => {
+    counts.requests += 1;
+    if (String(url) !== 'https://gmail.googleapis.com/batch/gmail/v1') return inner(url, options);
+    counts.batches += 1;
+    const boundary = options.headers['content-type'].match(/boundary=(\S+)/)[1];
+    const parts = String(options.body).split(`--${boundary}`).filter((p) => p.includes('GET '));
+    const replies = await Promise.all(parts.map(async (part) => {
+      const id = part.match(/Content-ID: <([^>]+)>/)[1];
+      const path = part.match(/GET (\S+)/)[1];
+      const r = await inner(`https://gmail.googleapis.com${path}`);
+      return `--resp\r\nContent-Type: application/http\r\nContent-ID: <response-${id}>\r\n\r\nHTTP/1.1 ${r.status} OK\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(await r.json())}\r\n`;
+    }));
+    const text = `${replies.join('')}--resp--`;
+    return { ok: true, status: 200, headers: new Headers({ 'content-type': 'multipart/mixed; boundary=resp' }), text: async () => text };
+  };
+  return { fetchImpl, counts };
+}
+
+describe('gmail batch', () => {
+  test('search fetches many messages in one batched request', async () => {
+    const { GmailProvider } = await import('../server/providers/gmail.mjs');
+    const { fetchImpl, counts } = withBatch(fakeMailbox());
+    const gmail = new GmailProvider({ id: 'g', label: 'G', refreshToken: 'rt' }, { clientId: 'cid' }, { fetchImpl });
+    const found = await gmail.search({ query: 'in:inbox', maxResults: 10 });
+    assert.equal(found.length, 5);
+    assert.equal(counts.batches, 1);
+    assert.equal(counts.requests, 3, 'token + list + one batch');
+    assert.equal(found.find((m) => m.subject === 'Sale').unsubscribe, 'https://shop.test/u');
+  });
+});
+
 describe('chief tools', () => {
   saveConfig({
     oauthClients: { google: { clientId: 'cid', clientSecret: 'cs' } },
