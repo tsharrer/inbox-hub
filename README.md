@@ -77,7 +77,7 @@ Give every inbox a short label you will say out loud, like the business name.
 2. Run, in your own terminal (in Claude Code you can type `!` first):
 
    ```
-   inbox-hub add-imap --label "Party Porch" --email yourparty@gmail.com
+   inbox-hub add-imap --label "Personal" --email you@gmail.com
    ```
 
    It asks for the app password without showing it, checks the login, then saves. Gmail, iCloud and Yahoo addresses are detected automatically; otherwise add `--preset zoho|fastmail|icloud|yahoo|gmail` or `--imap-host`, `--smtp-host` (and `--imap-port`, `--smtp-port`). Prefer not to store the password? Use `--password-env MY_VAR` and set that environment variable instead.
@@ -108,7 +108,7 @@ Microsoft no longer accepts passwords for IMAP, so these use sign-in. One-time s
 3. Copy the **Application (client) ID** and run:
 
    ```
-   inbox-hub add-outlook --label "CueFlow" --email you@company.com --client-id <Application ID>
+   inbox-hub add-outlook --label "Work" --email you@company.com --client-id <Application ID>
    ```
 
 ### Check, label and manage
@@ -117,7 +117,7 @@ Microsoft no longer accepts passwords for IMAP, so these use sign-in. One-time s
 inbox-hub list                       # what is connected
 inbox-hub test                       # can each inbox be read?
 inbox-hub rename "Old" "New"         # change a label
-inbox-hub remove "Party Porch"       # disconnect and forget credentials
+inbox-hub remove "Personal"       # disconnect and forget credentials
 ```
 
 ## Calendars
