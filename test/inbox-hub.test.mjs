@@ -574,6 +574,10 @@ describe('setup page', () => {
     assert.equal(report.inbox.can_send, true);
     const listed = await createTools().find((t) => t.name === 'list_inboxes').handler({});
     assert.equal(listed.daily_report.send_to, 'owner@x.test');
+    const exported = await (await post('/api/export', {})).json();
+    const decoded = JSON.parse(Buffer.from(exported.value, 'base64').toString('utf8'));
+    assert.equal(decoded.accounts[0].email, 'me@zoho.test');
+    assert.equal(decoded.dailyReport.sendTo, 'owner@x.test');
     assert.equal((await (await post('/api/report', { sendTo: '' })).json()).daily_report, null);
 
     assert.equal((await (await post('/api/rename', { label: 'CueFlow', newLabel: 'CueFlow Support' })).json()).label, 'CueFlow Support');

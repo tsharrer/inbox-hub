@@ -314,6 +314,14 @@ export function setDailyReport({ sendTo, from, showInChat = true, lock = true } 
   return { daily_report: publicDailyReport(config), inbox: publicAccount(account) };
 }
 
+// One value holding every inbox sign-in (and the daily report setting), for a private
+// hosted copy or a scheduled run. It contains passwords: only paste it into a secret.
+export function exportInboxes() {
+  const config = loadConfig();
+  const value = { version: 1, oauthClients: config.oauthClients, accounts: config.accounts, ...(config.dailyReport ? { dailyReport: config.dailyReport } : {}) };
+  return { value: Buffer.from(JSON.stringify(value)).toString('base64'), inboxes: config.accounts.length };
+}
+
 export function renameInbox(key, label) {
   if (!String(label ?? '').trim()) throw new Error('Enter a new label.');
   const config = loadConfig();

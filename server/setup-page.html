@@ -245,6 +245,15 @@
     </div>
   </section>
 
+  <section class="card" aria-labelledby="use-h" hidden id="export-card">
+    <details>
+      <summary>Advanced: copy your inboxes to a private server</summary>
+      <p class="sub" style="font-size:14px;margin-top:10px">Only for people running their own hosted copy of Inbox Hub. This creates one long value holding every inbox sign-in on this page, including app passwords. Paste it only into a secret setting (for example a Cloudflare secret named <code>INBOX_HUB_ACCOUNTS</code>), never into a chat or email.</p>
+      <div class="row"><button type="button" id="export-btn">Create and copy</button><span class="hint" id="export-status" style="font-size:14px"></span></div>
+      <input id="export-value" readonly hidden aria-label="Inbox settings value" style="margin-top:10px;font-size:12px">
+    </details>
+  </section>
+
   <section class="card" aria-labelledby="use-h">
     <h2 id="use-h">Then just ask Claude</h2>
     <ul style="margin:0;padding-left:20px">
@@ -430,6 +439,7 @@
       document.getElementById('cfg').textContent = data.config_file ? ' (' + data.config_file + ')' : '';
       renderInboxes();
       renderReport();
+      document.getElementById('export-card').hidden = !state.inboxes.length;
       renderPanels();
     }).catch(function (e) {
       document.getElementById('inboxes').textContent = e.message + ' Ask Claude to open Inbox Hub setup again.';
@@ -526,6 +536,17 @@
     var form = event.target;
     api('/api/microsoft/client', { clientId: document.getElementById('ms-client').value })
       .then(refresh).catch(function (e) { show(form, 'bad', e.message); });
+  });
+
+  document.getElementById('export-btn').addEventListener('click', function () {
+    var out = document.getElementById('export-value');
+    var status = document.getElementById('export-status');
+    api('/api/export', {}).then(function (r) {
+      out.value = r.value; out.hidden = false; out.select();
+      var copied = navigator.clipboard ? navigator.clipboard.writeText(r.value) : Promise.reject();
+      return copied.then(function () { status.textContent = 'Copied (' + r.inboxes + ' inboxes). Paste it into your secret now.'; },
+        function () { status.textContent = 'Select the value below and copy it.'; });
+    }).catch(function (e) { status.textContent = e.message; });
   });
 
   document.getElementById('test-all').addEventListener('click', function () {
