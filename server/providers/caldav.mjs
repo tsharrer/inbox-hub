@@ -43,7 +43,8 @@ function caldavTime(date) {
 export class CalDavClient {
   constructor(account, password, { fetchImpl = globalThis.fetch } = {}) {
     this.account = account;
-    this.fetch = fetchImpl;
+    // Never call fetch as a method: Cloudflare Workers throw "Illegal invocation" when `this` is not the global.
+    this.fetch = (...args) => fetchImpl(...args);
     this.auth = `Basic ${Buffer.from(`${account.username || account.email}:${password}`).toString('base64')}`;
   }
 

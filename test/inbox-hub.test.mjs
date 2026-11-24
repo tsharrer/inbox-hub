@@ -716,7 +716,12 @@ describe('calendar', () => {
       return { ok: false, status: 404, url, text: async () => '' };
     };
     const account = { email: 'me@icloud.test', imap: { host: 'imap.mail.me.com' } };
-    const events = await caldavEvents(account, 'app-pw', { from: new Date('2026-11-24T00:00:00Z'), to: new Date('2026-11-27T00:00:00Z'), fetchImpl });
+    // Like Cloudflare Workers: fetch throws when called as a method of another object.
+    const strictFetch = function (...args) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return fetchImpl(...args);
+    };
+    const events = await caldavEvents(account, 'app-pw', { from: new Date('2026-11-24T00:00:00Z'), to: new Date('2026-11-27T00:00:00Z'), fetchImpl: strictFetch });
     assert.deepEqual(events.map((e) => [e.calendar, e.title]).sort(), [['Work & Jobs', 'Roof inspection, Oak St'], ['Work & Jobs', 'Thanksgiving']]);
     assert.equal(calls.filter((c) => c.method === 'REPORT').length, 1, 'the reminders list is skipped');
     assert.equal(calls[0].auth, `Basic ${Buffer.from('me@icloud.test:app-pw').toString('base64')}`);

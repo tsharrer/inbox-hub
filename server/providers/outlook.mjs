@@ -16,7 +16,8 @@ export class OutlookProvider {
     if (!client?.clientId) throw new Error('Microsoft app is not configured. Run: inbox-hub add-outlook');
     this.account = account;
     this.client = client;
-    this.fetch = fetchImpl;
+    // Never call fetch as a method: Cloudflare Workers throw "Illegal invocation" when `this` is not the global.
+    this.fetch = (...args) => fetchImpl(...args);
     this.onTokens = onTokens;
     this.accessToken = null;
     this.expiresAt = 0;
