@@ -162,7 +162,7 @@
       <p class="note">Google Workspace: if the App passwords page says it isn't available, your Workspace admin has to allow 2-Step Verification and app passwords in the Google Admin console first.</p>
       <form id="form-google-app" data-preset="gmail">
         <div class="grid2">
-          <div><label for="ga-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="ga-label" name="label" required placeholder="Better Monday"></div>
+          <div><label for="ga-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="ga-label" name="label" required placeholder="My Shop"></div>
           <div><label for="ga-email">Email address</label><input id="ga-email" name="email" type="email" required placeholder="hello@business.com"></div>
         </div>
         <label for="ga-pass">App password</label><input id="ga-pass" name="password" type="password" required autocomplete="off" placeholder="abcd efgh ijkl mnop">
@@ -648,6 +648,8 @@
 
   function renderHosting() {
     var hb = state.hosted_by || {};
+    // A copy with no hosting provider (HOSTED_BY = null) offers only this computer and self-host.
+    document.querySelector('[data-where="hosted"]').hidden = !state.hosted_by;
     Array.prototype.forEach.call(document.querySelectorAll('.hb-name'), function (n) { n.textContent = hb.name || 'your provider'; });
     Array.prototype.forEach.call(document.querySelectorAll('.hb-contact'), function (n) { n.textContent = hb.contact || ''; });
     Array.prototype.forEach.call(document.querySelectorAll('.hb-mail'), function (a) {

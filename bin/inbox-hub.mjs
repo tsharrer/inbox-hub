@@ -105,7 +105,7 @@ export async function main(argv = process.argv.slice(2)) {
     case 'add-gmail': {
       if (flags['client-file']) saveGoogleClient(readFileSync(flags['client-file'], 'utf8'));
       if (flags['client-id']) saveGoogleClient({ client_id: flags['client-id'], client_secret: flags['client-secret'] });
-      const label = flags.label || await ask('Label for this inbox (e.g. "Better Monday"): ');
+      const label = flags.label || await ask('Label for this inbox (e.g. "My Shop"): ');
       return connected(await connectGmail({ label, email: flags.email, displayName: flags['display-name'], onUrl: showUrl(`Google sign-in for "${label}"`) }));
     }
     case 'add-outlook': {

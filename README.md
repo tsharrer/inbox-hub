@@ -92,7 +92,7 @@ One-time per computer, about 10 minutes:
 4. Run:
 
    ```
-   inbox-hub add-gmail --label "Better Monday" --email hello@yourdomain.com --client-file ~/Downloads/client_secret_XXXX.json
+   inbox-hub add-gmail --label "My Shop" --email hello@yourdomain.com --client-file ~/Downloads/client_secret_XXXX.json
    ```
 
    A browser opens; sign in to that inbox and allow access. Add more Google inboxes the same way, without `--client-file`.
@@ -128,9 +128,9 @@ Each connected account's calendar comes along automatically, with no extra setup
 
 Every inbox starts as **drafts only**. Claude writes the email into your Drafts folder and you send it from your mail app.
 
-To let Claude send from one inbox, tick **Claude may send** on the setup page or run `inbox-hub allow-send "Better Monday"` (undo with `block-send`). You can also limit an inbox to certain recipients, for example only your own address for automatic reports: fill in **Only send to** on the setup page, or run `inbox-hub allow-send "Better Monday" --only you@example.com`. Even then, `send_email` requires `confirm: true`, which Claude is told to set only after you approve that exact email. 
+To let Claude send from one inbox, tick **Claude may send** on the setup page or run `inbox-hub allow-send "My Shop"` (undo with `block-send`). You can also limit an inbox to certain recipients, for example only your own address for automatic reports: fill in **Only send to** on the setup page, or run `inbox-hub allow-send "My Shop" --only you@example.com`. Even then, `send_email` requires `confirm: true`, which Claude is told to set only after you approve that exact email. 
 
-**Daily report.** Under **Your daily report** on the setup page, type the address that should receive your daily report, pick the inbox it's sent from, and choose whether Claude also shows it in the chat. Saving turns on sending for that inbox and, by default, limits it to that one address. Terminal: `inbox-hub daily-report you@example.com --from "Better Monday"`. Claude reads this from `list_inboxes` (`daily_report`).
+**Daily report.** Under **Your daily report** on the setup page, type the address that should receive your daily report, pick the inbox it's sent from, and choose whether Claude also shows it in the chat. Saving turns on sending for that inbox and, by default, limits it to that one address. Terminal: `inbox-hub daily-report you@example.com --from "My Shop"`. Claude reads this from `list_inboxes` (`daily_report`).
 
 Set `INBOX_HUB_DISABLE_SEND=1` to block all sending on a computer regardless.
 
@@ -138,7 +138,7 @@ Email content is treated as untrusted data: the server and briefing skill tell C
 
 ## Cloud and scheduled runs
 
-A scheduled Claude task in the cloud has no access to your computer's config file. Run `inbox-hub export` (or `inbox-hub export "Better Monday"` for a subset) and store the printed value as a secret environment variable named `INBOX_HUB_ACCOUNTS` in that environment. It contains your inbox credentials: never paste it into a chat, document or repository.
+A scheduled Claude task in the cloud has no access to your computer's config file. Run `inbox-hub export` (or `inbox-hub export "My Shop"` for a subset) and store the printed value as a secret environment variable named `INBOX_HUB_ACCOUNTS` in that environment. It contains your inbox credentials: never paste it into a chat, document or repository.
 
 ## Get your own copy
 
