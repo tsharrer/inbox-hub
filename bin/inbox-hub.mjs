@@ -164,7 +164,8 @@ export async function main(argv = process.argv.slice(2)) {
       const config = loadConfig();
       const only = rest.length ? rest.map((key) => findAccount(config, key)) : config.accounts;
       process.stderr.write('This value contains your inbox credentials. Store it only as a secret.\n');
-      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only })).toString('base64')}\n`);
+      const dailyReport = config.dailyReport && only.some((a) => a.id === config.dailyReport.fromInbox) ? { dailyReport: config.dailyReport } : {};
+      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport })).toString('base64')}\n`);
       return undefined;
     }
     case 'where':
