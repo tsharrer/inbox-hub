@@ -9,6 +9,7 @@ import { GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL } from './providers/gma
 import { ImapProvider } from './providers/imap.mjs';
 import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
 import { createTools } from './tools.mjs';
+import { HOSTED_BY } from './branding.mjs';
 
 export const IMAP_PRESETS = {
   gmail: { name: 'Gmail / Google Workspace', imap: { host: 'imap.gmail.com', port: 993 }, smtp: { host: 'smtp.gmail.com', port: 465 } },
@@ -66,6 +67,7 @@ export function setupStatus() {
   return {
     inboxes: config.accounts.map(publicAccount),
     daily_report: publicDailyReport(config),
+    hosted_by: HOSTED_BY,
     google_ready: Boolean(config.oauthClients.google?.clientId || process.env.INBOX_HUB_GOOGLE_CLIENT_ID),
     microsoft_ready: Boolean(config.oauthClients.microsoft?.clientId || process.env.INBOX_HUB_MICROSOFT_CLIENT_ID),
   };

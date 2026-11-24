@@ -17,7 +17,7 @@ There are two ways to run it:
 
 You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 18+, and this folder: your copy of the Inbox Hub repo, or the downloaded source.
 
-1. On the desktop setup page, open **Advanced: copy your inboxes to a private server** and click **Create and copy**. Keep it on your clipboard and paste it only in step 4.
+1. On the desktop setup page, under **Where Inbox Hub runs**, pick **Hosted for you** or **Self-host** and click **Create and copy**. Keep it on your clipboard and paste it only in step 4.
 2. In a terminal, from the repo folder: `npx wrangler login` (approve in the browser).
 3. Deploy: `npx wrangler deploy --config cloud/wrangler.jsonc`. It prints your address, like `https://inbox-hub.<you>.workers.dev`.
 4. Set three secrets. Each command asks you to paste a value:

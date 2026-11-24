@@ -560,6 +560,7 @@ describe('setup page', () => {
     const status = await (await fetch(`${base()}/api/status`, { headers: { 'x-inbox-hub-token': setup.token } })).json();
     assert.deepEqual(status.inboxes.map((i) => [i.label, i.can_send]), [['CueFlow', false]]);
     assert.equal(JSON.stringify(status).includes('pw'), false, 'passwords never come back to the page');
+    assert.ok(status.hosted_by?.name, 'the page can name who offers hosting');
 
     assert.equal((await (await post('/api/send', { label: 'CueFlow', allow: true })).json()).can_send, true);
     assert.deepEqual((await (await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: 'me@zoho.test, boss@x.test' })).json()).send_only_to, ['me@zoho.test', 'boss@x.test']);

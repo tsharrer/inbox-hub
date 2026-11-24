@@ -1,6 +1,6 @@
 {
   "name": "inbox-hub",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Connect several email inboxes (Gmail, Google Workspace, or any IMAP mailbox) to Claude at once. Search, read and draft across all of them; send only from inboxes you allow.",
   "author": {
     "name": "Better Monday Services",

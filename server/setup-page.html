@@ -245,13 +245,42 @@
     </div>
   </section>
 
-  <section class="card" aria-labelledby="use-h" hidden id="export-card">
-    <details>
-      <summary>Advanced: copy your inboxes to a private server</summary>
-      <p class="sub" style="font-size:14px;margin-top:10px">Only for people running their own hosted copy of Inbox Hub. This creates one long value holding every inbox sign-in on this page, including app passwords. Paste it only into a secret setting (for example a Cloudflare secret named <code>INBOX_HUB_ACCOUNTS</code>), never into a chat or email.</p>
+  <section class="card" aria-labelledby="where-h" hidden id="export-card">
+    <h2 id="where-h">Where Inbox Hub runs</h2>
+    <p class="sub" style="margin:-6px 0 14px">Pick how you want to use it. You can switch anytime; every option starts with the inboxes above.</p>
+    <div class="choices" role="group" aria-label="Where Inbox Hub runs">
+      <button class="choice" data-where="desktop" aria-pressed="true"><strong>This computer only</strong><span>Free and most private. Works in the Claude desktop app while this computer is on.</span></button>
+      <button class="choice" data-where="hosted" aria-pressed="false"><strong>Hosted for you</strong><span>Phone, web and desktop, even with this computer off. Paid add-on from <span class="hb-name">your provider</span>.</span></button>
+      <button class="choice" data-where="self" aria-pressed="false"><strong>Self-host</strong><span>Phone, web and desktop on your own free Cloudflare account. More technical.</span></button>
+    </div>
+
+    <div class="panel" data-where-panel="desktop">
+      <p style="margin:0">You're all set. Everything stays on this computer, and nothing is stored anywhere else. Claude on your phone or the web can't see these inboxes.</p>
+    </div>
+
+    <div class="panel" data-where-panel="hosted" hidden>
+      <p class="note">Your inbox sign-ins will be stored encrypted on <span class="hb-name">your provider</span>'s server. They don't look at them, but whoever runs a server can technically read what's on it.</p>
+      <ol class="steps">
+        <li>Email <a class="hb-mail" href="#"><span class="hb-contact"></span></a> and ask for hosted Inbox Hub. You'll get a setup link and a one-time setup code.</li>
+        <li>Click <b>Create and copy</b> below. It copies all your inbox sign-ins.</li>
+        <li>Open the setup link, type the setup code, choose a passphrase, and paste. The page then shows the address to add in <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Claude → Settings → Connectors</a>.</li>
+      </ol>
+    </div>
+
+    <div class="panel" data-where-panel="self" hidden>
+      <p class="note">Your sign-ins go into encrypted secrets in your own Cloudflare account. Nobody else holds them.</p>
+      <ol class="steps">
+        <li>Create a free <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare account</a>. You also need Node 18+ and your own copy of the Inbox Hub source; ask <span class="hb-name">your provider</span> for the template.</li>
+        <li>Ask Claude: <b>"Help me self-host Inbox Hub Cloud using cloud/README.md."</b> It walks you through it in about 15 minutes.</li>
+        <li>When it asks for your inboxes, click <b>Create and copy</b> below and paste into your own terminal, never into a chat.</li>
+      </ol>
+    </div>
+
+    <div id="export-box" hidden style="margin-top:14px">
       <div class="row"><button type="button" id="export-btn">Create and copy</button><span class="hint" id="export-status" style="font-size:14px"></span></div>
+      <p class="sub" style="font-size:13px;margin-top:6px">This copies one long value holding every inbox sign-in on this page, including app passwords. Paste it only where the steps above say, never into a chat or email.</p>
       <input id="export-value" readonly hidden aria-label="Inbox settings value" style="margin-top:10px;font-size:12px">
-    </details>
+    </div>
   </section>
 
   <section class="card" aria-labelledby="use-h">
@@ -440,6 +469,7 @@
       renderInboxes();
       renderReport();
       document.getElementById('export-card').hidden = !state.inboxes.length;
+      renderHosting();
       renderPanels();
     }).catch(function (e) {
       document.getElementById('inboxes').textContent = e.message + ' Ask Claude to open Inbox Hub setup again.';
@@ -453,9 +483,9 @@
   }
 
   // Provider choice
-  Array.prototype.forEach.call(document.querySelectorAll('.choice'), function (button) {
+  Array.prototype.forEach.call(document.querySelectorAll('.choice[data-choice]'), function (button) {
     button.addEventListener('click', function () {
-      Array.prototype.forEach.call(document.querySelectorAll('.choice'), function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      Array.prototype.forEach.call(document.querySelectorAll('.choice[data-choice]'), function (b) { b.setAttribute('aria-pressed', String(b === button)); });
       ['google', 'microsoft', 'other'].forEach(function (name) { document.getElementById('panel-' + name).hidden = name !== button.dataset.choice; });
       var first = document.querySelector('#panel-' + button.dataset.choice + ' input:not([type=file])');
       if (first) first.focus();
@@ -537,6 +567,24 @@
     api('/api/microsoft/client', { clientId: document.getElementById('ms-client').value })
       .then(refresh).catch(function (e) { show(form, 'bad', e.message); });
   });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-where]'), function (button) {
+    button.addEventListener('click', function () {
+      var where = button.dataset.where;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-where]'), function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-where-panel]'), function (p) { p.hidden = p.dataset.wherePanel !== where; });
+      document.getElementById('export-box').hidden = where === 'desktop';
+    });
+  });
+
+  function renderHosting() {
+    var hb = state.hosted_by || {};
+    Array.prototype.forEach.call(document.querySelectorAll('.hb-name'), function (n) { n.textContent = hb.name || 'your provider'; });
+    Array.prototype.forEach.call(document.querySelectorAll('.hb-contact'), function (n) { n.textContent = hb.contact || ''; });
+    Array.prototype.forEach.call(document.querySelectorAll('.hb-mail'), function (a) {
+      a.href = hb.contact ? 'mailto:' + hb.contact + '?subject=' + encodeURIComponent('Hosted Inbox Hub') : '#';
+    });
+  }
 
   document.getElementById('export-btn').addEventListener('click', function () {
     var out = document.getElementById('export-value');

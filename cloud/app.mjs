@@ -78,7 +78,7 @@ ${hasPassphrase
     : `<label for="code">Setup code <span class="hint">(from whoever hosts this for you)</span></label><input id="code" name="setup_code" autocomplete="off" required>
 <label for="new">Choose a passphrase <span class="hint">(at least 16 characters; a few random words is easiest)</span></label><input id="new" name="new_passphrase" type="password" autocomplete="new-password" minlength="16" required>
 <label for="new2">Type it again</label><input id="new2" name="new_passphrase2" type="password" autocomplete="new-password" minlength="16" required>`}
-<label for="acc">Your inboxes <span class="hint">(on your computer, open Inbox Hub setup → Advanced: copy your inboxes to a private server → Create and copy, then paste here)</span></label>
+<label for="acc">Your inboxes <span class="hint">(on your computer, open Inbox Hub setup → Where Inbox Hub runs → Create and copy, then paste here)</span></label>
 <textarea id="acc" name="accounts" required spellcheck="false" autocomplete="off"></textarea>
 <button type="submit">${hasPassphrase ? 'Update inboxes' : 'Save and finish'}</button></form></div></main></body></html>`;
 }
