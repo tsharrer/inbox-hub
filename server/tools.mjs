@@ -122,7 +122,9 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       description: 'Open the Inbox Hub setup page in the user\'s browser, where they connect, check, rename or remove inboxes with step-by-step instructions, and choose which inboxes Claude may send from. Use it whenever the user wants to connect or manage email accounts, or when no inboxes are connected. Never ask for passwords in chat; they type them on this page.',
       inputSchema: { type: 'object', properties: {} },
       handler: async () => {
-        const { ensureSetupServer } = await import('./setup-ui.mjs');
+        // A computed path keeps hosted bundles (cloud/) from pulling in the desktop setup page.
+        const setupModule = './setup-ui.mjs';
+        const { ensureSetupServer } = await import(setupModule);
         const setup = await ensureSetupServer({ open: openSetup });
         return {
           status: 'Setup page opened in the browser on this computer.',

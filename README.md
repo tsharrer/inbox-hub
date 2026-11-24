@@ -7,6 +7,10 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 - **Private by design:** sign-ins stay in a file on your computer (`~/.config/inbox-hub/accounts.json`, readable only by you). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
 - **No extra installs:** only Node.js 18 or newer. No npm packages.
 
+## Use it on your phone too (optional)
+
+By default Inbox Hub runs on your computer and works in the Claude desktop app. To use your inboxes in Claude on the web and on your phone, with your computer off, run **Inbox Hub Cloud**: self-host it free on your own Cloudflare account, or have your provider host it for you. See [cloud/README.md](cloud/README.md).
+
 ## Tools Claude gets
 
 | Tool | What it does |
