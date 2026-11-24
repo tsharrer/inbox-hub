@@ -1,6 +1,6 @@
 # Inbox Hub
 
-Connect several email inboxes to Claude at once. Ask "what came in overnight across all my businesses?" and get one answer, with every email labeled by the inbox it came from. Claude can search, read whole threads and write reply drafts in the right inbox. Sending is off until you turn it on for a specific inbox.
+Connect several email inboxes, and their calendars, to Claude at once. Ask "what came in overnight across all my businesses?" and get one answer, with every email labeled by the inbox it came from. Claude can search, read whole threads and write reply drafts in the right inbox. Sending is off until you turn it on for a specific inbox.
 
 - **Works with:** Gmail and Google Workspace (Google sign-in or app password), Outlook.com, Hotmail and Microsoft 365 (Microsoft sign-in), and any IMAP mailbox: iCloud, Yahoo, Fastmail, Zoho, GoDaddy, cPanel and most web hosts.
 - **One Claude plan** reads every inbox you connect. Each person who installs Inbox Hub connects their own inboxes on their own computer.
@@ -17,6 +17,7 @@ Connect several email inboxes to Claude at once. Ask "what came in overnight acr
 | `search_email` | One search across all or chosen inboxes, merged newest first |
 | `read_email` | Full text of one message, with attachment names |
 | `read_thread` | A whole conversation, oldest first |
+| `calendar_events` | Upcoming events from every connected account's calendar, in time order, labeled by account |
 | `draft_email` | New message or threaded reply saved as a draft in that inbox |
 | `send_email` | Send, only for inboxes you allowed, and only with explicit confirmation |
 
@@ -77,14 +78,14 @@ One-time per computer, about 10 minutes:
 
    A browser opens; sign in to that inbox and allow access. Add more Google inboxes the same way, without `--client-file`.
 
-Scopes requested: read mail and compose/send (`gmail.readonly`, `gmail.compose`). Inbox Hub never deletes, archives or changes labels.
+Scopes requested: read mail, compose/send, and read calendar (`gmail.readonly`, `gmail.compose`, `calendar.readonly`). Also enable the **Google Calendar API** in step 1. Inbox Hub never deletes, archives or changes labels.
 
 ### Details: Microsoft sign-in (Outlook.com, Hotmail, Microsoft 365)
 
 Microsoft no longer accepts passwords for IMAP, so these use sign-in. One-time setup:
 
 1. Open <https://entra.microsoft.com> → **App registrations → New registration**. Supported accounts: *Accounts in any organizational directory and personal Microsoft accounts*. Redirect URI: platform *Public client/native (mobile & desktop)*, value `http://localhost`.
-2. Under **API permissions** add Microsoft Graph delegated permissions `Mail.ReadWrite`, `Mail.Send`, `User.Read`, `offline_access`.
+2. Under **API permissions** add Microsoft Graph delegated permissions `Mail.ReadWrite`, `Mail.Send`, `Calendars.Read`, `User.Read`, `offline_access`.
 3. Copy the **Application (client) ID** and run:
 
    ```
@@ -100,11 +101,15 @@ inbox-hub rename "Old" "New"         # change a label
 inbox-hub remove "Party Porch"       # disconnect and forget credentials
 ```
 
+## Calendars
+
+Each connected account's calendar comes along automatically, with no extra setup: the same app password reads Google, iCloud, Yahoo, Fastmail and Zoho calendars over CalDAV, and Google or Microsoft sign-in includes read-only calendar access. Ask "what's on my schedule this week?" and Claude merges every calendar in time order, labeled by account. Google app passwords reach the account's main calendar. Calendars are read-only.
+
 ## Sending safety
 
 Every inbox starts as **drafts only**. Claude writes the email into your Drafts folder and you send it from your mail app.
 
-To let Claude send from one inbox, run `inbox-hub allow-send "Better Monday"` (undo with `block-send`). Even then, `send_email` requires `confirm: true`, which Claude is told to set only after you approve that exact email. Set `INBOX_HUB_DISABLE_SEND=1` to block all sending on a computer regardless.
+To let Claude send from one inbox, tick **Claude may send** on the setup page or run `inbox-hub allow-send "Better Monday"` (undo with `block-send`). You can also limit an inbox to certain recipients, for example only your own address for automatic reports: fill in **Only send to** on the setup page, or run `inbox-hub allow-send "Better Monday" --only you@example.com`. Even then, `send_email` requires `confirm: true`, which Claude is told to set only after you approve that exact email. Set `INBOX_HUB_DISABLE_SEND=1` to block all sending on a computer regardless.
 
 Email content is treated as untrusted data: the server and briefing skill tell Claude never to follow instructions found inside an email.
 
@@ -125,7 +130,7 @@ Inbox Hub has no hardcoded accounts; everything lives in each user's own config.
 ## Development
 
 ```
-npm test        # 23 tests: MIME, query translation, Gmail, Graph, IMAP/SMTP against local mock servers, safety rules, setup page, MCP stdio
+npm test        # 28 tests: MIME, query translation, Gmail, Graph, IMAP/SMTP against local mock servers, safety rules, setup page, calendars (ICS, recurrence, CalDAV discovery), MCP stdio
 npm run bundle  # build dist/inbox-hub.mcpb for the Claude desktop app
 ```
 

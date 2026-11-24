@@ -5,6 +5,7 @@ import { loadConfig, publicAccount, saveConfig, selectAccounts, findAccount, con
 import { GmailProvider } from './providers/gmail.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { OutlookProvider } from './providers/outlook.mjs';
+import { addressList, bareAddress } from './mime.mjs';
 
 const MAX_BODY_CHARS = 20_000;
 
@@ -34,7 +35,7 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       return { provider: outlookCache.get(key), release: async () => {} };
     }
     if (account.provider === 'imap') {
-      const provider = new ImapProvider(account, { connect });
+      const provider = new ImapProvider(account, { connect, fetchImpl });
       return { provider, release: () => provider.close() };
     }
     throw new Error(`Unknown provider "${account.provider}" for "${account.label}".`);
@@ -86,6 +87,13 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       throw new Error(`Sending is turned off for "${account.label}". Create a draft instead, or the owner can run: inbox-hub allow-send "${account.label}"`);
     }
     if (args.confirm !== true) throw new Error('Set confirm: true only after the user approved this exact email.');
+    const allowed = (account.sendOnlyTo ?? []).map((a) => a.toLowerCase());
+    if (allowed.length) {
+      if (!args.to) throw new Error(`"${account.label}" may only send to ${allowed.join(', ')}; give the recipient explicitly in "to".`);
+      const recipients = [args.to, args.cc, args.bcc].flatMap((v) => addressList(v)).map((a) => bareAddress(a).toLowerCase());
+      const blocked = recipients.filter((r) => !allowed.includes(r));
+      if (blocked.length) throw new Error(`"${account.label}" may only send to ${allowed.join(', ')}. Not allowed: ${blocked.join(', ')}. Create a draft instead.`);
+    }
   }
 
   const accountProp = {
@@ -228,6 +236,61 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
             ...m,
             body: m.body.length > maxChars ? `${m.body.slice(0, maxChars)}\n[... truncated]` : m.body,
           })),
+        };
+      },
+    },
+    {
+      name: 'calendar_events',
+      description: 'Events from the calendars of one, several or all connected accounts, merged in time order and labeled with the account they belong to. Use for "what\'s on my schedule", daily briefings, and checking availability before proposing meeting times.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          account: multiAccountProp,
+          days: { type: 'number', description: 'How many days ahead from start (default 7).' },
+          start: { type: 'string', description: 'Start date/time, ISO 8601 (default: now). Use the start of today for "today".' },
+          end: { type: 'string', description: 'End date/time, ISO 8601. Overrides days.' },
+        },
+      },
+      annotations: { readOnlyHint: true },
+      handler: async ({ account, days = 7, start, end }) => {
+        const config = loadConfig();
+        requireAccounts(config);
+        const from = start ? new Date(start) : now();
+        const to = end ? new Date(end) : new Date(from.getTime() + Number(days) * 86400e3);
+        if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) throw new Error('Give a valid start and end (ISO 8601), end after start.');
+        const accounts = selectAccounts(config, account);
+        const settled = await Promise.allSettled(accounts.map((acct) =>
+          withProvider(acct, config, (provider) => provider.events({ from, to }))));
+        const events = [];
+        const errors = [];
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+        settled.forEach((result, index) => {
+          const acct = accounts[index];
+          if (result.status === 'rejected') { errors.push({ account: acct.label, error: result.reason?.message ?? String(result.reason) }); return; }
+          for (const e of result.value) {
+            events.push({
+              account: acct.label,
+              calendar: e.calendar,
+              title: e.title,
+              start: e.start.toISOString(),
+              end: e.end.toISOString(),
+              when: e.all_day ? `${dayFmt.format(e.start)} (all day)` : `${fmt.format(e.start)} - ${fmt.format(e.end)}`,
+              all_day: e.all_day,
+              ...(e.location ? { location: e.location } : {}),
+              ...(e.organizer ? { organizer: e.organizer } : {}),
+              ...(e.attendees?.length ? { attendees: e.attendees.slice(0, 20) } : {}),
+              ...(e.description ? { description: e.description.slice(0, 500) } : {}),
+            });
+          }
+        });
+        events.sort((a, b) => a.start.localeCompare(b.start));
+        return {
+          from: from.toISOString(), to: to.toISOString(), time_zone: zone, count: events.length,
+          by_account: Object.fromEntries(accounts.map((a) => [a.label, events.filter((e) => e.account === a.label).length])),
+          events,
+          ...(errors.length ? { errors } : {}),
         };
       },
     },

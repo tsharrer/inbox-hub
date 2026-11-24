@@ -275,10 +275,18 @@ export async function testInboxes(key, options = {}) {
   return results;
 }
 
-export function setAllowSend(key, allow) {
+// onlyTo: optional list of the only addresses Claude may send to from this inbox
+// (for example the owner's own address for automatic reports). Empty or null = any.
+export function setAllowSend(key, allow, onlyTo) {
   const config = loadConfig();
   const account = findAccount(config, key);
   account.allowSend = Boolean(allow);
+  if (onlyTo !== undefined) {
+    const list = (Array.isArray(onlyTo) ? onlyTo : String(onlyTo ?? '').split(/[,;\s]+/)).map((a) => a.trim()).filter(Boolean);
+    const bad = list.filter((a) => !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(a));
+    if (bad.length) throw new Error(`Not an email address: ${bad.join(', ')}`);
+    if (list.length) account.sendOnlyTo = list; else delete account.sendOnlyTo;
+  }
   saveConfig(config);
   return publicAccount(account);
 }

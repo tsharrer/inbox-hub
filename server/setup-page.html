@@ -75,7 +75,7 @@
     <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#2446C9"/><rect x="20" y="12" width="34" height="23" rx="3" fill="#FCEFD3" stroke="#16202E" stroke-width="2.4"/><rect x="15" y="19" width="34" height="23" rx="3" fill="#FCEFD3" stroke="#16202E" stroke-width="2.4"/><rect x="10" y="26" width="34" height="23" rx="3" fill="#F2B33D" stroke="#16202E" stroke-width="2.4"/><path d="M12 28l15 11 15-11" fill="none" stroke="#16202E" stroke-width="2.4" stroke-linejoin="round"/></svg>
     <div>
       <h1>Inbox Hub</h1>
-      <p class="sub">Connect your email inboxes so Claude can read and draft across all of them at once.</p>
+      <p class="sub">Connect your email inboxes and calendars so Claude can work across all of them at once.</p>
     </div>
   </header>
 
@@ -132,7 +132,7 @@
         <summary>Advanced: set up "Sign in with Google" on this computer</summary>
         <ol class="steps" style="margin-top:12px">
           <li>Go to <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project (any name).</li>
-          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> for it.</li>
+          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> and the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> for it.</li>
           <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, choose <b>Internal</b> if every inbox is in your own Workspace. Otherwise choose <b>External</b>, add your addresses as test users, then click <b>Publish app</b>. If you skip publishing, sign-ins expire every 7 days.</li>
           <li>Under <b>Clients</b>, create a client of type <b>Desktop app</b> and download its JSON file.</li>
           <li>Choose that file here:</li>
@@ -154,7 +154,7 @@
           <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener">Register an application</a> and sign in.</li>
           <li>Name it <b>Inbox Hub</b>. Under supported account types, choose <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
           <li>Under Redirect URI, choose <b>Public client/native (mobile &amp; desktop)</b> and enter <code>http://localhost</code>, then click <b>Register</b>.</li>
-          <li>Under <b>API permissions</b>, click <b>Add a permission → Microsoft Graph → Delegated</b>, then add <b>Mail.ReadWrite</b>, <b>Mail.Send</b>, <b>User.Read</b> and <b>offline_access</b>.</li>
+          <li>Under <b>API permissions</b>, click <b>Add a permission → Microsoft Graph → Delegated</b>, then add <b>Mail.ReadWrite</b>, <b>Mail.Send</b>, <b>Calendars.Read</b>, <b>User.Read</b> and <b>offline_access</b>.</li>
           <li>Copy the <b>Application (client) ID</b> from the Overview page and paste it here:</li>
         </ol>
         <form id="form-ms-client">
@@ -234,6 +234,7 @@
     <ul style="margin:0;padding-left:20px">
       <li>"Brief me on my email from the last 24 hours."</li>
       <li>"Anything unread from customers in Party Porch?"</li>
+      <li>"What's on my calendar this week across all my businesses?"</li>
       <li>"Draft a reply to the newest quote request."</li>
     </ul>
     <p class="sub" style="margin-top:10px;font-size:14px">Claude saves drafts in the right inbox for you to review. It can only send from an inbox you switch to "Claude may send", and even then only after you approve each email.</p>
@@ -303,9 +304,18 @@
       var status = el('span', { class: 'hint', style: 'font-size:14px' });
       var sendBox = el('input', { type: 'checkbox' });
       sendBox.checked = inbox.can_send;
+      var onlyInput = el('input', { placeholder: 'Anyone (or e.g. you@example.com)', 'aria-label': 'Only send to these addresses', style: 'width:auto;flex:1;min-width:200px', value: (inbox.send_only_to || []).join(', ') });
+      var onlySave = el('button', { text: 'Save' });
+      var onlyRow = el('div', { class: 'row', style: 'grid-column:1/-1;font-size:14px;color:var(--muted)' }, [document.createTextNode('Only send to:'), onlyInput, onlySave]);
+      onlyRow.hidden = !inbox.can_send;
+      onlySave.addEventListener('click', function () {
+        api('/api/send', { label: inbox.label, allow: true, onlyTo: onlyInput.value })
+          .then(function (r) { status.textContent = r.send_only_to ? 'Claude may send only to ' + r.send_only_to.join(', ') + '.' : 'Claude may send to anyone, after you approve each email.'; status.style.color = ''; })
+          .catch(function (e) { status.textContent = e.message; status.style.color = 'var(--bad)'; });
+      });
       sendBox.addEventListener('change', function () {
         api('/api/send', { label: inbox.label, allow: sendBox.checked })
-          .then(function () { inbox.can_send = sendBox.checked; status.textContent = sendBox.checked ? 'Claude may send after you approve each email.' : 'Drafts only.'; })
+          .then(function () { inbox.can_send = sendBox.checked; onlyRow.hidden = !sendBox.checked; status.textContent = sendBox.checked ? 'Claude may send after you approve each email.' : 'Drafts only.'; })
           .catch(function (e) { sendBox.checked = !sendBox.checked; status.textContent = e.message; });
       });
       var removeBtn = el('button', { class: 'danger', text: 'Remove' });
@@ -344,7 +354,8 @@
           el('div', { class: 'addr', text: inbox.email })
         ]),
         status,
-        row
+        row,
+        onlyRow
       ]));
     });
   }

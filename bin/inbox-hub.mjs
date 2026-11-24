@@ -23,7 +23,8 @@ Terminal commands:
            [--imap-host H --imap-port 993 --smtp-host H --smtp-port 465] [--username U] [--password-env VAR]
   list                     Show connected inboxes.
   test [label]             Check that each inbox (or one) can be read.
-  allow-send <label>       Let Claude send (after your approval) from this inbox.
+  allow-send <label> [--only a@x.com,b@y.com]
+                           Let Claude send (after your approval) from this inbox, optionally only to these addresses.
   block-send <label>       Back to drafts only (the default).
   rename <label> <new>     Change an inbox label.
   remove <label>           Disconnect an inbox and forget its credentials.
@@ -133,8 +134,9 @@ export async function main(argv = process.argv.slice(2)) {
     }
     case 'allow-send':
     case 'block-send': {
-      const inbox = setAllowSend(rest[0] ?? flags.label, command === 'allow-send');
-      stdout.write(`"${inbox.label}": ${inbox.can_send ? 'Claude may send after you approve each email' : 'drafts only'}.\n`);
+      const inbox = setAllowSend(rest[0] ?? flags.label, command === 'allow-send', typeof flags.only === 'string' ? flags.only : undefined);
+      const limit = inbox.send_only_to ? ` (only to ${inbox.send_only_to.join(', ')})` : '';
+      stdout.write(`"${inbox.label}": ${inbox.can_send ? `Claude may send after you approve each email${limit}` : 'drafts only'}.\n`);
       return undefined;
     }
     case 'rename': {

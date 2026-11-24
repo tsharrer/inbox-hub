@@ -6,6 +6,7 @@ import tls from 'node:tls';
 import { buildMessage, htmlToText, parseMessage, replySubject } from '../mime.mjs';
 import { toImapSearch } from '../query.mjs';
 import { sendSmtp } from './smtp.mjs';
+import { caldavEvents } from './caldav.mjs';
 
 const TIMEOUT_MS = 30_000;
 
@@ -167,9 +168,10 @@ function parseListLine(unit) {
 }
 
 export class ImapProvider {
-  constructor(account, { connect } = {}) {
+  constructor(account, { connect, fetchImpl } = {}) {
     this.account = account;
     this.connect = connect;
+    this.fetchImpl = fetchImpl;
     this.client = null;
   }
 
@@ -348,6 +350,10 @@ export class ImapProvider {
       } catch { savedTo = null; }
     }
     return { to: headers.to, subject: headers.subject, saved_to: savedTo };
+  }
+
+  async events({ from, to }) {
+    return caldavEvents(this.account, this.password(), { from, to, fetchImpl: this.fetchImpl });
   }
 
   async close() {

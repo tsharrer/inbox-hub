@@ -8,6 +8,7 @@ export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GMAIL_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.compose',
+  'https://www.googleapis.com/auth/calendar.readonly',
 ];
 
 export class GmailProvider {
@@ -140,6 +141,33 @@ export class GmailProvider {
     const { raw, threadId, to, subject } = await this.compose(input);
     const sent = await this.api('/messages/send', { method: 'POST', body: { raw, ...(threadId ? { threadId } : {}) } });
     return { message_id: sent.id, thread_id: sent.threadId, to, subject };
+  }
+
+  async events({ from, to }) {
+    const params = new URLSearchParams({
+      timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250',
+    });
+    const response = await this.fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, {
+      headers: { authorization: `Bearer ${await this.token()}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 403 || response.status === 401) {
+      throw new Error(`Calendar access wasn't granted for "${this.account.label}". Reconnect it with Google sign-in on the setup page to allow calendar.`);
+    }
+    if (!response.ok) throw new Error(`Google Calendar ${response.status}: ${data.error?.message || 'request failed'}`);
+    return (data.items ?? []).filter((e) => e.status !== 'cancelled').map((e) => ({
+      uid: e.id,
+      calendar: data.summary || 'Calendar',
+      title: e.summary || '(no title)',
+      start: new Date(e.start?.dateTime || `${e.start?.date}T00:00:00Z`),
+      end: new Date(e.end?.dateTime || `${e.end?.date}T00:00:00Z`),
+      all_day: Boolean(e.start?.date),
+      location: e.location || '',
+      description: e.description || '',
+      organizer: e.organizer?.email || '',
+      attendees: (e.attendees ?? []).map((a) => ({ email: a.email, name: a.displayName || '', status: a.responseStatus || '' })),
+      url: e.htmlLink || '',
+    }));
   }
 
   async close() {}

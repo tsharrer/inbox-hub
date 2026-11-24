@@ -61,7 +61,7 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
       return job;
     },
     'POST /api/test': async (body) => ({ results: await actions.testInboxes(body.label || undefined) }),
-    'POST /api/send': (body) => actions.setAllowSend(body.label, body.allow),
+    'POST /api/send': (body) => actions.setAllowSend(body.label, body.allow, body.onlyTo),
     'POST /api/rename': (body) => actions.renameInbox(body.label, body.newLabel),
     'POST /api/remove': (body) => actions.removeInbox(body.label),
   };

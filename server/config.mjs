@@ -75,5 +75,6 @@ export function publicAccount(account) {
     email: account.email,
     provider: account.provider,
     can_send: Boolean(account.allowSend),
+    ...(account.sendOnlyTo?.length ? { send_only_to: account.sendOnlyTo } : {}),
   };
 }
