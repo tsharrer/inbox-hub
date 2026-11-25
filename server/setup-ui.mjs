@@ -10,6 +10,7 @@ import {
   connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
   saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
 } from './setup-core.mjs';
+import { checkNow, installDesktopUpdate, setLicense, updateStatus } from './update-install.mjs';
 
 const SETUP_PAGE = readFileSync(new URL('./setup-page.html', import.meta.url), 'utf8');
 
@@ -20,7 +21,8 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
   const jobs = new Map();
   const actions = {
     connectGmail, connectImap, connectOutlook, removeInbox, renameInbox,
-    saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone, ...core,
+    saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
+    updateStatus, setLicense, checkUpdate: checkNow, installUpdate: () => installDesktopUpdate({ open: openBrowser }), ...core,
   };
   let idleTimer;
   let server;
@@ -44,7 +46,10 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
   }
 
   const routes = {
-    'GET /api/status': () => ({ ...actions.setupStatus(), config_file: configPath() }),
+    'GET /api/status': () => ({ ...actions.setupStatus(), updates: actions.updateStatus(), config_file: configPath() }),
+    'POST /api/license': (body) => actions.setLicense(body.license ?? ''),
+    'POST /api/update/check': () => actions.checkUpdate(),
+    'POST /api/update/install': () => actions.installUpdate(),
     'POST /api/imap': (body) => actions.connectImap({
       label: body.label, email: body.email, password: body.password, preset: body.preset || undefined,
       username: body.username || undefined, displayName: body.displayName || undefined,

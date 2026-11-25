@@ -1,6 +1,6 @@
 {
   "name": "inbox-hub",
-  "version": "0.8.3",
+  "version": "0.9.1",
   "description": "Claude plugin that connects several email inboxes at once: search, read, draft and (optionally) send across all of them.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
@@ -15,7 +15,8 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "setup": "node bin/inbox-hub.mjs",
-    "bundle": "npx -y @anthropic-ai/mcpb@2.1.2 pack . dist/inbox-hub.mcpb"
+    "bundle": "npx -y @anthropic-ai/mcpb@2.1.2 pack . dist/inbox-hub.mcpb",
+    "package:selfhost": "node scripts/package-selfhost.mjs"
   },
   "repository": {
     "type": "git",

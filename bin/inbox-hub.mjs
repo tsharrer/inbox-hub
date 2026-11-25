@@ -6,6 +6,10 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
 import {
   IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
@@ -41,6 +45,15 @@ Terminal commands:
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
   where                    Print the config file path.
 
+Updates (needs your license key, from your receipt):
+  license <IHUB-XXXX-...>  Save your license key ("" removes it).
+  update                   Check for a new version; download it and open it in Claude to install.
+  update --check           Only check.
+  update --cloud [--from <folder>] [--into <folder>] [--yes]
+                           Inbox Hub Cloud on your own Cloudflare: download the new version into a
+                           new folder, keep your settings from --from (default: this folder), and
+                           redeploy with wrangler. Your secrets stay in Cloudflare.
+
 Common option: --display-name "Name" sets the From name on drafts and sends.
 `;
 
@@ -57,6 +70,12 @@ function parseArgs(argv) {
     } else positional.push(arg);
   }
   return { positional, flags };
+}
+
+// Windows terminals (cmd, PowerShell) don't expand "~" in arguments, so do it here.
+export function expandHome(path) {
+  if (typeof path !== 'string') return path;
+  return /^~(?=$|[\\/])/.test(path) ? join(homedir(), path.slice(1)) : path;
 }
 
 function ask(question, { hidden = false } = {}) {
@@ -106,7 +125,7 @@ export async function main(argv = process.argv.slice(2)) {
       return undefined;
     }
     case 'add-gmail': {
-      if (flags['client-file']) saveGoogleClient(readFileSync(flags['client-file'], 'utf8'));
+      if (flags['client-file']) saveGoogleClient(readFileSync(expandHome(flags['client-file']), 'utf8'));
       if (flags['client-id']) saveGoogleClient({ client_id: flags['client-id'], client_secret: flags['client-secret'] });
       const label = flags.label || await ask('Label for this inbox (e.g. "My Shop"): ');
       return connected(await connectGmail({ label, email: flags.email, displayName: flags['display-name'], onUrl: showUrl(`Google sign-in for "${label}"`) }));
@@ -181,7 +200,49 @@ export async function main(argv = process.argv.slice(2)) {
       const only = rest.length ? rest.map((key) => findAccount(config, key)) : config.accounts;
       process.stderr.write('This value contains your inbox credentials. Store it only as a secret.\n');
       const dailyReport = config.dailyReport && only.some((a) => a.id === config.dailyReport.fromInbox) ? { dailyReport: config.dailyReport } : {};
-      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}) })).toString('base64')}\n`);
+      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}), ...(config.license ? { license: config.license } : {}) })).toString('base64')}\n`);
+      return undefined;
+    }
+    case 'license': {
+      const { setLicense } = await import('../server/update-install.mjs');
+      const result = await setLicense(rest[0] ?? '');
+      if (result.removed) { stdout.write('License key removed. Inbox Hub won\'t check for updates.\n'); return undefined; }
+      const c = result.check;
+      if (c.license_invalid) { process.exitCode = 1; stdout.write(`Saved, but ${c.error}\n`); return undefined; }
+      stdout.write(`License key saved (${result.license}). ${c.error ? c.error : c.update_available ? `Inbox Hub ${c.latest} is ready: run inbox-hub update` : 'You have the newest version.'}\n`);
+      return undefined;
+    }
+    case 'update': {
+      const updates = await import('../server/update-install.mjs');
+      const changes = (r) => (r.changes ?? []).flatMap((c) => (c.notes ?? []).map((n) => `  - ${n}`)).join('\n');
+      if (flags.check) {
+        const r = await updates.checkNow({ install: flags.cloud ? 'cloud' : 'desktop' });
+        if (r.error || r.needs_license) { process.exitCode = 1; stdout.write(`${r.error ?? 'Add your license key first: inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX'}\n`); return undefined; }
+        if (!r.enabled) { stdout.write('This copy of Inbox Hub doesn\'t check for updates.\n'); return undefined; }
+        stdout.write(r.update_available ? `Inbox Hub ${r.latest} is ready (you have ${r.current}):\n${changes(r)}\n` : `You have the newest version (${r.current}).\n`);
+        return undefined;
+      }
+      if (!flags.cloud) {
+        const r = await updates.installDesktopUpdate({ open: openBrowser, force: Boolean(flags.force) });
+        if (r.up_to_date) { stdout.write(`You have the newest version (${r.version}).\n`); return undefined; }
+        stdout.write(`Downloaded Inbox Hub ${r.version} to ${r.saved_to}\n${changes(r)}\nClaude is opening it: click Install. Your inboxes and settings stay as they are. If nothing opens, double-click that file.\n`);
+        return undefined;
+      }
+      const previous = typeof flags.from === 'string' ? expandHome(flags.from) : (existsSync(join('cloud', 'wrangler.jsonc')) ? '.' : undefined);
+      const r = await updates.fetchCloudUpdate({ into: typeof flags.into === 'string' ? expandHome(flags.into) : undefined, previous, force: Boolean(flags.force) });
+      if (r.up_to_date) { stdout.write(`Your cloud copy is on the newest version (${r.version}).\n`); return undefined; }
+      stdout.write(`Inbox Hub ${r.version} is in ${r.folder}\n${changes(r)}\n`);
+      stdout.write(r.kept_settings_from ? `Kept your Cloudflare settings from ${r.kept_settings_from}.\n` : 'Using the default Cloudflare settings (no existing copy found; pass --from <folder> to keep yours).\n');
+      const deploy = ['npx', 'wrangler', 'deploy', '--config', 'cloud/wrangler.jsonc'];
+      const go = flags.yes || (await ask('Redeploy it to your Cloudflare account now? Your secrets stay as they are. [y/N] ')).toLowerCase().startsWith('y');
+      if (!go) { stdout.write(`When you're ready, run these two lines (Mac, Windows or Linux):\n  cd "${r.folder}"\n  ${deploy.join(' ')}\n`); return undefined; }
+      const code = await new Promise((done) => {
+        const child = spawn(deploy[0], deploy.slice(1), { cwd: r.folder, stdio: 'inherit', shell: process.platform === 'win32' });
+        child.on('error', () => done(1));
+        child.on('exit', done);
+      });
+      if (code !== 0) { process.exitCode = code || 1; stdout.write(`The deploy didn't finish. Run it again from ${r.folder}: ${deploy.join(' ')}\n`); return undefined; }
+      stdout.write(`Inbox Hub Cloud ${r.version} is live. Claude picks it up on its next connection.\n`);
       return undefined;
     }
     case 'where':

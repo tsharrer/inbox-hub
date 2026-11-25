@@ -7,13 +7,18 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Buyers run the desktop copy in Claude on Mac and Windows, so test on both (and Linux).
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         node: [18, 22]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      # bash on every OS, so test/*.test.mjs expands the same way on Windows.
       - run: node --test test/*.test.mjs
+        shell: bash
