@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
 import {
   IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
-  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setVips, testInboxes,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setTimeZone, setVips, testInboxes,
 } from '../server/setup-core.mjs';
 
 const HELP = `Inbox Hub: connect several email inboxes to Claude.
@@ -36,6 +36,9 @@ Terminal commands:
   vips [a@x.com @client.com ...]
                            Set the people (or whole domains) whose email always matters.
                            No arguments shows the list; "" clears it.
+  timezone [America/Chicago]
+                           The time zone calendar times are shown in (set automatically
+                           by the setup page). No argument shows it; "" clears it.
   rename <label> <new>     Change an inbox label.
   remove <label>           Disconnect an inbox and forget its credentials.
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
@@ -169,6 +172,11 @@ export async function main(argv = process.argv.slice(2)) {
       stdout.write(result.vips.length ? `VIPs: ${result.vips.join(', ')}\n` : 'No VIPs set.\n');
       return undefined;
     }
+    case 'timezone': {
+      const zone = rest.length ? setTimeZone(rest[0]).time_zone : loadConfig().timeZone ?? null;
+      stdout.write(zone ? `Time zone: ${zone}\n` : 'No time zone saved; using this computer\'s.\n');
+      return undefined;
+    }
     case 'rename': {
       const inbox = renameInbox(rest[0], rest[1]);
       stdout.write(`Renamed to "${inbox.label}".\n`);
@@ -185,49 +193,7 @@ export async function main(argv = process.argv.slice(2)) {
       const only = rest.length ? rest.map((key) => findAccount(config, key)) : config.accounts;
       process.stderr.write('This value contains your inbox credentials. Store it only as a secret.\n');
       const dailyReport = config.dailyReport && only.some((a) => a.id === config.dailyReport.fromInbox) ? { dailyReport: config.dailyReport } : {};
-      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.license ? { license: config.license } : {}) })).toString('base64')}\n`);
-      return undefined;
-    }
-    case 'license': {
-      const { setLicense } = await import('../server/update-install.mjs');
-      const result = await setLicense(rest[0] ?? '');
-      if (result.removed) { stdout.write('License key removed. Inbox Hub won\'t check for updates.\n'); return undefined; }
-      const c = result.check;
-      if (c.license_invalid) { process.exitCode = 1; stdout.write(`Saved, but ${c.error}\n`); return undefined; }
-      stdout.write(`License key saved (${result.license}). ${c.error ? c.error : c.update_available ? `Inbox Hub ${c.latest} is ready: run inbox-hub update` : 'You have the newest version.'}\n`);
-      return undefined;
-    }
-    case 'update': {
-      const updates = await import('../server/update-install.mjs');
-      const changes = (r) => (r.changes ?? []).flatMap((c) => (c.notes ?? []).map((n) => `  - ${n}`)).join('\n');
-      if (flags.check) {
-        const r = await updates.checkNow({ install: flags.cloud ? 'cloud' : 'desktop' });
-        if (r.error || r.needs_license) { process.exitCode = 1; stdout.write(`${r.error ?? 'Add your license key first: inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX'}\n`); return undefined; }
-        if (!r.enabled) { stdout.write('This copy of Inbox Hub doesn\'t check for updates.\n'); return undefined; }
-        stdout.write(r.update_available ? `Inbox Hub ${r.latest} is ready (you have ${r.current}):\n${changes(r)}\n` : `You have the newest version (${r.current}).\n`);
-        return undefined;
-      }
-      if (!flags.cloud) {
-        const r = await updates.installDesktopUpdate({ open: openBrowser, force: Boolean(flags.force) });
-        if (r.up_to_date) { stdout.write(`You have the newest version (${r.version}).\n`); return undefined; }
-        stdout.write(`Downloaded Inbox Hub ${r.version} to ${r.saved_to}\n${changes(r)}\nClaude is opening it: click Install. Your inboxes and settings stay as they are. If nothing opens, double-click that file.\n`);
-        return undefined;
-      }
-      const previous = typeof flags.from === 'string' ? flags.from : (existsSync(join('cloud', 'wrangler.jsonc')) ? '.' : undefined);
-      const r = await updates.fetchCloudUpdate({ into: typeof flags.into === 'string' ? flags.into : undefined, previous, force: Boolean(flags.force) });
-      if (r.up_to_date) { stdout.write(`Your cloud copy is on the newest version (${r.version}).\n`); return undefined; }
-      stdout.write(`Inbox Hub ${r.version} is in ${r.folder}\n${changes(r)}\n`);
-      stdout.write(r.kept_settings_from ? `Kept your Cloudflare settings from ${r.kept_settings_from}.\n` : 'Using the default Cloudflare settings (no existing copy found; pass --from <folder> to keep yours).\n');
-      const deploy = ['npx', 'wrangler', 'deploy', '--config', 'cloud/wrangler.jsonc'];
-      const go = flags.yes || (await ask('Redeploy it to your Cloudflare account now? Your secrets stay as they are. [y/N] ')).toLowerCase().startsWith('y');
-      if (!go) { stdout.write(`When you're ready: cd "${r.folder}" && ${deploy.join(' ')}\n`); return undefined; }
-      const code = await new Promise((done) => {
-        const child = spawn(deploy[0], deploy.slice(1), { cwd: r.folder, stdio: 'inherit', shell: process.platform === 'win32' });
-        child.on('error', () => done(1));
-        child.on('exit', done);
-      });
-      if (code !== 0) { process.exitCode = code || 1; stdout.write(`The deploy didn't finish. Run it again from ${r.folder}: ${deploy.join(' ')}\n`); return undefined; }
-      stdout.write(`Inbox Hub Cloud ${r.version} is live. Claude picks it up on its next connection.\n`);
+      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}), ...(config.license ? { license: config.license } : {}) })).toString('base64')}\n`);
       return undefined;
     }
     case 'where':

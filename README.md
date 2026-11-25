@@ -134,6 +134,8 @@ To let Claude send from one inbox, tick **Claude may send** on the setup page or
 
 Set `INBOX_HUB_DISABLE_SEND=1` to block all sending on a computer regardless.
 
+Calendar times are shown in your time zone. The setup page saves it automatically, `inbox-hub timezone America/Chicago` changes it, and it travels with an export to a hosted copy (or set `INBOX_HUB_TIME_ZONE` on the server).
+
 Email content is treated as untrusted data: the server and briefing skill tell Claude never to follow instructions found inside an email.
 
 ## Cloud and scheduled runs
