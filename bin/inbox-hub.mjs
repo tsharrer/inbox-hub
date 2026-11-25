@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
 import {
   IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
-  saveGoogleClient, saveMicrosoftClient, setAllowSend, testInboxes,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setTimeZone, setVips, testInboxes,
 } from '../server/setup-core.mjs';
 
 const HELP = `Inbox Hub: connect several email inboxes to Claude.
@@ -23,8 +23,19 @@ Terminal commands:
            [--imap-host H --imap-port 993 --smtp-host H --smtp-port 465] [--username U] [--password-env VAR]
   list                     Show connected inboxes.
   test [label]             Check that each inbox (or one) can be read.
-  allow-send <label>       Let Claude send (after your approval) from this inbox.
+  allow-send <label> [--only a@x.com,b@y.com]
+                           Let Claude send (after your approval) from this inbox, optionally only to these addresses.
   block-send <label>       Back to drafts only (the default).
+  daily-report <you@x.com> [--from <label>] [--no-chat] [--no-lock]
+                           Where your daily report goes: emailed to this address from
+                           that inbox (locked to send only there unless --no-lock), and
+                           also shown in Claude unless --no-chat. "" turns it off.
+  vips [a@x.com @client.com ...]
+                           Set the people (or whole domains) whose email always matters.
+                           No arguments shows the list; "" clears it.
+  timezone [America/Chicago]
+                           The time zone calendar times are shown in (set automatically
+                           by the setup page). No argument shows it; "" clears it.
   rename <label> <new>     Change an inbox label.
   remove <label>           Disconnect an inbox and forget its credentials.
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
@@ -97,7 +108,7 @@ export async function main(argv = process.argv.slice(2)) {
     case 'add-gmail': {
       if (flags['client-file']) saveGoogleClient(readFileSync(flags['client-file'], 'utf8'));
       if (flags['client-id']) saveGoogleClient({ client_id: flags['client-id'], client_secret: flags['client-secret'] });
-      const label = flags.label || await ask('Label for this inbox (e.g. "Better Monday"): ');
+      const label = flags.label || await ask('Label for this inbox (e.g. "My Shop"): ');
       return connected(await connectGmail({ label, email: flags.email, displayName: flags['display-name'], onUrl: showUrl(`Google sign-in for "${label}"`) }));
     }
     case 'add-outlook': {
@@ -133,8 +144,25 @@ export async function main(argv = process.argv.slice(2)) {
     }
     case 'allow-send':
     case 'block-send': {
-      const inbox = setAllowSend(rest[0] ?? flags.label, command === 'allow-send');
-      stdout.write(`"${inbox.label}": ${inbox.can_send ? 'Claude may send after you approve each email' : 'drafts only'}.\n`);
+      const inbox = setAllowSend(rest[0] ?? flags.label, command === 'allow-send', typeof flags.only === 'string' ? flags.only : undefined);
+      const limit = inbox.send_only_to ? ` (only to ${inbox.send_only_to.join(', ')})` : '';
+      stdout.write(`"${inbox.label}": ${inbox.can_send ? `Claude may send after you approve each email${limit}` : 'drafts only'}.\n`);
+      return undefined;
+    }
+    case 'daily-report': {
+      const result = setDailyReport({ sendTo: rest[0] ?? flags.to, from: flags.from, showInChat: !flags['no-chat'], lock: !flags['no-lock'] });
+      const r = result.daily_report;
+      stdout.write(r ? `Daily report: emailed to ${r.send_to} from "${r.from_inbox}"${r.show_in_chat ? ', and shown in Claude' : ''}.\n` : 'Daily report turned off.\n');
+      return undefined;
+    }
+    case 'vips': {
+      const result = rest.length ? setVips(rest) : { vips: loadConfig().vips ?? [] };
+      stdout.write(result.vips.length ? `VIPs: ${result.vips.join(', ')}\n` : 'No VIPs set.\n');
+      return undefined;
+    }
+    case 'timezone': {
+      const zone = rest.length ? setTimeZone(rest[0]).time_zone : loadConfig().timeZone ?? null;
+      stdout.write(zone ? `Time zone: ${zone}\n` : 'No time zone saved; using this computer\'s.\n');
       return undefined;
     }
     case 'rename': {
@@ -152,7 +180,8 @@ export async function main(argv = process.argv.slice(2)) {
       const config = loadConfig();
       const only = rest.length ? rest.map((key) => findAccount(config, key)) : config.accounts;
       process.stderr.write('This value contains your inbox credentials. Store it only as a secret.\n');
-      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only })).toString('base64')}\n`);
+      const dailyReport = config.dailyReport && only.some((a) => a.id === config.dailyReport.fromInbox) ? { dailyReport: config.dailyReport } : {};
+      stdout.write(`${Buffer.from(JSON.stringify({ version: 1, oauthClients: config.oauthClients, accounts: only, ...dailyReport, ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}) })).toString('base64')}\n`);
       return undefined;
     }
     case 'where':

@@ -8,7 +8,7 @@ import { addressList, bareAddress } from '../mime.mjs';
 const GRAPH = 'https://graph.microsoft.com/v1.0/me';
 export const MS_AUTH_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
 export const MS_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-export const MS_SCOPES = ['offline_access', 'User.Read', 'Mail.ReadWrite', 'Mail.Send'];
+export const MS_SCOPES = ['offline_access', 'User.Read', 'Mail.ReadWrite', 'Mail.Send', 'Calendars.Read'];
 const SUMMARY_FIELDS = 'id,conversationId,from,toRecipients,subject,receivedDateTime,bodyPreview,isRead,parentFolderId';
 
 export class OutlookProvider {
@@ -16,7 +16,8 @@ export class OutlookProvider {
     if (!client?.clientId) throw new Error('Microsoft app is not configured. Run: inbox-hub add-outlook');
     this.account = account;
     this.client = client;
-    this.fetch = fetchImpl;
+    // Never call fetch as a method: Cloudflare Workers throw "Illegal invocation" when `this` is not the global.
+    this.fetch = (...args) => fetchImpl(...args);
     this.onTokens = onTokens;
     this.accessToken = null;
     this.expiresAt = 0;
@@ -155,7 +156,7 @@ export class OutlookProvider {
   message(input) {
     return {
       ...(input.subject ? { subject: input.subject } : {}),
-      body: { contentType: 'Text', content: String(input.body ?? '') },
+      body: input.html ? { contentType: 'HTML', content: String(input.html) } : { contentType: 'Text', content: String(input.body ?? '') },
       ...(input.to ? { toRecipients: toRecipients(input.to) } : {}),
       ...(input.cc ? { ccRecipients: toRecipients(input.cc) } : {}),
       ...(input.bcc ? { bccRecipients: toRecipients(input.bcc) } : {}),
@@ -164,8 +165,8 @@ export class OutlookProvider {
 
   async draft(input) {
     if (input.replyToId) {
-      const draft = await this.api(`/messages/${encodeURIComponent(input.replyToId)}/createReply`, { method: 'POST', body: { comment: String(input.body ?? '') } });
-      const patch = this.message({ ...input, body: undefined });
+      const draft = await this.api(`/messages/${encodeURIComponent(input.replyToId)}/createReply`, { method: 'POST', body: { comment: String(input.body ?? htmlToText(input.html ?? '')) } });
+      const patch = this.message({ ...input, body: undefined, html: undefined });
       delete patch.body;
       if (Object.keys(patch).length) await this.api(`/messages/${draft.id}`, { method: 'PATCH', body: patch });
       return { draft_id: draft.id, thread_id: draft.conversationId, to: input.to || recipients(draft.toRecipients), subject: input.subject || draft.subject };
@@ -177,17 +178,38 @@ export class OutlookProvider {
 
   async send(input) {
     if (input.replyToId) {
-      const message = this.message({ ...input, body: undefined });
+      const message = this.message({ ...input, body: undefined, html: undefined });
       delete message.body;
       await this.api(`/messages/${encodeURIComponent(input.replyToId)}/reply`, {
         method: 'POST',
-        body: { comment: String(input.body ?? ''), ...(Object.keys(message).length ? { message } : {}) },
+        body: { comment: String(input.body ?? htmlToText(input.html ?? '')), ...(Object.keys(message).length ? { message } : {}) },
       });
       return { to: input.to || '(original sender)', subject: input.subject || '(reply)' };
     }
     if (!input.to) throw new Error('Recipient (to) is required.');
     await this.api('/sendMail', { method: 'POST', body: { message: this.message(input), saveToSentItems: true } });
     return { to: input.to, subject: input.subject };
+  }
+
+  async events({ from, to }) {
+    const params = new URLSearchParams({
+      startDateTime: from.toISOString(), endDateTime: to.toISOString(), $top: '250', $orderby: 'start/dateTime',
+      $select: 'id,subject,start,end,isAllDay,location,organizer,attendees,bodyPreview,webLink,isCancelled',
+    });
+    const data = await this.api(`/calendarView?${params}`, { headers: { Prefer: 'outlook.timezone="UTC"' } });
+    return (data.value ?? []).filter((e) => !e.isCancelled).map((e) => ({
+      uid: e.id,
+      calendar: 'Calendar',
+      title: e.subject || '(no title)',
+      start: new Date(`${e.start.dateTime.replace(/Z$/, '')}Z`),
+      end: new Date(`${e.end.dateTime.replace(/Z$/, '')}Z`),
+      all_day: Boolean(e.isAllDay),
+      location: e.location?.displayName || '',
+      description: e.bodyPreview || '',
+      organizer: e.organizer?.emailAddress?.address || '',
+      attendees: (e.attendees ?? []).map((a) => ({ email: a.emailAddress?.address, name: a.emailAddress?.name || '', status: a.status?.response || '' })),
+      url: e.webLink || '',
+    }));
   }
 
   async close() {}

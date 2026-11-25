@@ -50,8 +50,9 @@
   a { color: var(--accent); }
   label { display: block; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
   .hint { font-weight: 400; color: var(--muted); }
-  input, select { width: 100%; font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
   .actions { margin-top: 16px; }
@@ -75,7 +76,7 @@
     <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#2446C9"/><rect x="20" y="12" width="34" height="23" rx="3" fill="#FCEFD3" stroke="#16202E" stroke-width="2.4"/><rect x="15" y="19" width="34" height="23" rx="3" fill="#FCEFD3" stroke="#16202E" stroke-width="2.4"/><rect x="10" y="26" width="34" height="23" rx="3" fill="#F2B33D" stroke="#16202E" stroke-width="2.4"/><path d="M12 28l15 11 15-11" fill="none" stroke="#16202E" stroke-width="2.4" stroke-linejoin="round"/></svg>
     <div>
       <h1>Inbox Hub</h1>
-      <p class="sub">Connect your email inboxes so Claude can read and draft across all of them at once.</p>
+      <p class="sub">Connect your email inboxes and calendars so Claude can work across all of them at once.</p>
     </div>
   </header>
 
@@ -87,9 +88,50 @@
     <div id="inboxes"><p class="empty">Loading…</p></div>
   </section>
 
+  <section class="card" aria-labelledby="report-h">
+    <h2 id="report-h">Your daily report</h2>
+    <p class="sub" style="margin:-6px 0 14px">Claude can put together a daily report of everything across your inboxes and calendars. Choose where it goes.</p>
+    <p class="empty" id="report-empty">Connect an inbox first. The report is emailed from one of your inboxes.</p>
+    <form id="form-report" hidden>
+      <div class="grid2">
+        <div><label for="rp-to">Email the report to</label><input id="rp-to" name="sendTo" type="email" placeholder="you@example.com"></div>
+        <div><label for="rp-from">Send it from</label><select id="rp-from" name="from"></select></div>
+      </div>
+      <label class="toggle" style="margin-top:12px;font-weight:400"><input type="checkbox" id="rp-chat" checked> Also show the report here in Claude, where you chat with it</label>
+      <label class="toggle" style="margin-top:6px;font-weight:400"><input type="checkbox" id="rp-lock" checked> Only let this inbox send to that address (recommended)</label>
+      <div class="actions row"><button class="primary" type="submit">Save daily report</button><button type="button" id="rp-off" hidden>Turn off</button></div>
+      <div class="msg" hidden></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="chief-h" id="chief-card" hidden>
+    <h2 id="chief-h">Your chief of staff</h2>
+    <p class="sub" style="margin:-6px 0 14px">Tell Claude who matters, how you like your email handled, and the answers you give over and over. You can also just tell Claude in the chat.</p>
+    <form id="form-chief">
+      <label for="cs-vips">VIPs: people or whole companies whose email always comes first</label>
+      <textarea id="cs-vips" placeholder="ana@bestclient.com&#10;@county.gov"></textarea>
+      <label for="cs-rules" style="margin-top:12px">House rules, one per line</label>
+      <textarea id="cs-rules" placeholder="Anything about a permit or inspection is urgent.&#10;Vendor promos can wait for the weekly review."></textarea>
+      <div class="actions row"><button class="primary" type="submit">Save VIPs and rules</button></div>
+      <div class="msg" hidden></div>
+    </form>
+    <form id="form-snippet" style="margin-top:18px">
+      <h3 style="margin:0 0 6px;font-size:15px">Snippets: saved answers Claude uses in drafts</h3>
+      <div id="snippet-list"></div>
+      <div class="grid2" style="margin-top:8px">
+        <div><label for="sn-name">Name</label><input id="sn-name" placeholder="Pricing"></div>
+        <div></div>
+      </div>
+      <label for="sn-text" style="margin-top:8px">Text</label>
+      <textarea id="sn-text" placeholder="Service calls start at $89, and we can usually come out within two days."></textarea>
+      <div class="actions row"><button class="primary" type="submit">Save snippet</button></div>
+      <div class="msg" hidden></div>
+    </form>
+  </section>
+
   <section class="card" aria-labelledby="add-h">
     <h2 id="add-h">Add an inbox</h2>
-    <p class="sub" style="margin:-6px 0 14px">Pick where the email account lives. Each inbox takes about two minutes.</p>
+    <p class="sub" style="margin:-6px 0 14px">Add as many inboxes as you like, one at a time. Pick where the email account lives; each takes about two minutes.</p>
     <div class="choices" role="group" aria-label="Email provider">
       <button class="choice" data-choice="google" aria-pressed="false"><strong>Gmail or Google Workspace</strong><span>@gmail.com or your own domain on Google</span></button>
       <button class="choice" data-choice="microsoft" aria-pressed="false"><strong>Outlook or Microsoft 365</strong><span>Outlook.com, Hotmail, or business Microsoft 365</span></button>
@@ -102,7 +144,7 @@
         <h3>Sign in with Google</h3>
         <form id="form-google-oauth">
           <div class="grid2">
-            <div><label for="go-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="go-label" name="label" required placeholder="Party Porch"></div>
+            <div><label for="go-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="go-label" name="label" required placeholder="Personal"></div>
             <div><label for="go-email">Email address <span class="hint">(optional)</span></label><input id="go-email" name="email" type="email" placeholder="you@business.com"></div>
           </div>
           <div class="actions"><button class="primary" type="submit">Sign in with Google</button></div>
@@ -120,7 +162,7 @@
       <p class="note">Google Workspace: if the App passwords page says it isn't available, your Workspace admin has to allow 2-Step Verification and app passwords in the Google Admin console first.</p>
       <form id="form-google-app" data-preset="gmail">
         <div class="grid2">
-          <div><label for="ga-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="ga-label" name="label" required placeholder="Better Monday"></div>
+          <div><label for="ga-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="ga-label" name="label" required placeholder="My Shop"></div>
           <div><label for="ga-email">Email address</label><input id="ga-email" name="email" type="email" required placeholder="hello@business.com"></div>
         </div>
         <label for="ga-pass">App password</label><input id="ga-pass" name="password" type="password" required autocomplete="off" placeholder="abcd efgh ijkl mnop">
@@ -132,7 +174,7 @@
         <summary>Advanced: set up "Sign in with Google" on this computer</summary>
         <ol class="steps" style="margin-top:12px">
           <li>Go to <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project (any name).</li>
-          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> for it.</li>
+          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> and the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> for it.</li>
           <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, choose <b>Internal</b> if every inbox is in your own Workspace. Otherwise choose <b>External</b>, add your addresses as test users, then click <b>Publish app</b>. If you skip publishing, sign-ins expire every 7 days.</li>
           <li>Under <b>Clients</b>, create a client of type <b>Desktop app</b> and download its JSON file.</li>
           <li>Choose that file here:</li>
@@ -154,7 +196,7 @@
           <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener">Register an application</a> and sign in.</li>
           <li>Name it <b>Inbox Hub</b>. Under supported account types, choose <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
           <li>Under Redirect URI, choose <b>Public client/native (mobile &amp; desktop)</b> and enter <code>http://localhost</code>, then click <b>Register</b>.</li>
-          <li>Under <b>API permissions</b>, click <b>Add a permission → Microsoft Graph → Delegated</b>, then add <b>Mail.ReadWrite</b>, <b>Mail.Send</b>, <b>User.Read</b> and <b>offline_access</b>.</li>
+          <li>Under <b>API permissions</b>, click <b>Add a permission → Microsoft Graph → Delegated</b>, then add <b>Mail.ReadWrite</b>, <b>Mail.Send</b>, <b>Calendars.Read</b>, <b>User.Read</b> and <b>offline_access</b>.</li>
           <li>Copy the <b>Application (client) ID</b> from the Overview page and paste it here:</li>
         </ol>
         <form id="form-ms-client">
@@ -167,7 +209,7 @@
         <h3>Sign in with Microsoft</h3>
         <form id="form-ms-oauth">
           <div class="grid2">
-            <div><label for="mo-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="mo-label" name="label" required placeholder="CueFlow"></div>
+            <div><label for="mo-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="mo-label" name="label" required placeholder="Work"></div>
             <div><label for="mo-email">Email address <span class="hint">(optional)</span></label><input id="mo-email" name="email" type="email" placeholder="you@business.com"></div>
           </div>
           <div class="actions"><button class="primary" type="submit">Sign in with Microsoft</button></div>
@@ -229,14 +271,53 @@
     </div>
   </section>
 
+  <section class="card" aria-labelledby="where-h" hidden id="export-card">
+    <h2 id="where-h">Where Inbox Hub runs</h2>
+    <p class="sub" style="margin:-6px 0 14px">Pick how you want to use it. You can switch anytime; every option starts with the inboxes above.</p>
+    <div class="choices" role="group" aria-label="Where Inbox Hub runs">
+      <button class="choice" data-where="desktop" aria-pressed="true"><strong>This computer only</strong><span>Most private, no extra cost. Works in the Claude desktop app while this computer is on.</span></button>
+      <button class="choice" data-where="hosted" aria-pressed="false"><strong>Hosted for you</strong><span>Phone, web and desktop, even with this computer off. Paid add-on from <span class="hb-name">your provider</span>.</span></button>
+      <button class="choice" data-where="self" aria-pressed="false"><strong>Self-host</strong><span>Phone, web and desktop on your own free Cloudflare account. More technical.</span></button>
+    </div>
+
+    <div class="panel" data-where-panel="desktop">
+      <p style="margin:0">You're all set. Everything stays on this computer, and nothing is stored anywhere else. Claude on your phone or the web can't see these inboxes.</p>
+    </div>
+
+    <div class="panel" data-where-panel="hosted" hidden>
+      <p class="note">Your inbox sign-ins will be stored encrypted on <span class="hb-name">your provider</span>'s server. They don't look at them, but whoever runs a server can technically read what's on it.</p>
+      <ol class="steps">
+        <li>Email <a class="hb-mail" href="#"><span class="hb-contact"></span></a> and ask for hosted Inbox Hub. You'll get a setup link and a one-time setup code.</li>
+        <li>Click <b>Create and copy</b> below. It copies all your inbox sign-ins.</li>
+        <li>Open the setup link, type the setup code, choose a passphrase, and paste. The page then shows the address to add in <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Claude → Settings → Connectors</a>.</li>
+      </ol>
+    </div>
+
+    <div class="panel" data-where-panel="self" hidden>
+      <p class="note">Your sign-ins go into encrypted secrets in your own Cloudflare account. Nobody else holds them.</p>
+      <ol class="steps">
+        <li>Create a free <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare account</a>. You also need Node 18+ and your own copy of the Inbox Hub source; ask <span class="hb-name">your provider</span> for the template.</li>
+        <li>Ask Claude: <b>"Help me self-host Inbox Hub Cloud using cloud/README.md."</b> It walks you through it in about 15 minutes.</li>
+        <li>When it asks for your inboxes, click <b>Create and copy</b> below and paste into your own terminal, never into a chat.</li>
+      </ol>
+    </div>
+
+    <div id="export-box" hidden style="margin-top:14px">
+      <div class="row"><button type="button" id="export-btn">Create and copy</button><span class="hint" id="export-status" style="font-size:14px"></span></div>
+      <p class="sub" style="font-size:13px;margin-top:6px">This copies one long value holding every inbox sign-in on this page, including app passwords. Paste it only where the steps above say, never into a chat or email.</p>
+      <input id="export-value" readonly hidden aria-label="Inbox settings value" style="margin-top:10px;font-size:12px">
+    </div>
+  </section>
+
   <section class="card" aria-labelledby="use-h">
     <h2 id="use-h">Then just ask Claude</h2>
     <ul style="margin:0;padding-left:20px">
       <li>"Brief me on my email from the last 24 hours."</li>
-      <li>"Anything unread from customers in Party Porch?"</li>
+      <li>"Anything unread from customers in my Work inbox?"</li>
+      <li>"What's on my calendar this week across all my businesses?"</li>
       <li>"Draft a reply to the newest quote request."</li>
     </ul>
-    <p class="sub" style="margin-top:10px;font-size:14px">Claude saves drafts in the right inbox for you to review. It can only send from an inbox you switch to "Claude may send", and even then only after you approve each email.</p>
+    <p class="sub" style="margin-top:10px;font-size:14px">Claude saves drafts in the right inbox for you to review. It can only send from an inbox you switch to "Claude may send", and even then only after you approve each email. Your daily report goes only where you chose under Your daily report.</p>
   </section>
 
   <footer>
@@ -303,9 +384,18 @@
       var status = el('span', { class: 'hint', style: 'font-size:14px' });
       var sendBox = el('input', { type: 'checkbox' });
       sendBox.checked = inbox.can_send;
+      var onlyInput = el('input', { placeholder: 'Anyone (or e.g. you@example.com)', 'aria-label': 'Only send to these addresses', style: 'width:auto;flex:1;min-width:200px', value: (inbox.send_only_to || []).join(', ') });
+      var onlySave = el('button', { text: 'Save' });
+      var onlyRow = el('div', { class: 'row', style: 'grid-column:1/-1;font-size:14px;color:var(--muted)' }, [document.createTextNode('Only send to:'), onlyInput, onlySave]);
+      onlyRow.hidden = !inbox.can_send;
+      onlySave.addEventListener('click', function () {
+        api('/api/send', { label: inbox.label, allow: true, onlyTo: onlyInput.value })
+          .then(function (r) { status.textContent = r.send_only_to ? 'Claude may send only to ' + r.send_only_to.join(', ') + '.' : 'Claude may send to anyone, after you approve each email.'; status.style.color = ''; })
+          .catch(function (e) { status.textContent = e.message; status.style.color = 'var(--bad)'; });
+      });
       sendBox.addEventListener('change', function () {
         api('/api/send', { label: inbox.label, allow: sendBox.checked })
-          .then(function () { inbox.can_send = sendBox.checked; status.textContent = sendBox.checked ? 'Claude may send after you approve each email.' : 'Drafts only.'; })
+          .then(function () { inbox.can_send = sendBox.checked; onlyRow.hidden = !sendBox.checked; status.textContent = sendBox.checked ? 'Claude may send after you approve each email.' : 'Drafts only.'; })
           .catch(function (e) { sendBox.checked = !sendBox.checked; status.textContent = e.message; });
       });
       var removeBtn = el('button', { class: 'danger', text: 'Remove' });
@@ -344,10 +434,53 @@
           el('div', { class: 'addr', text: inbox.email })
         ]),
         status,
-        row
+        row,
+        onlyRow
       ]));
     });
   }
+
+  function reportText(r) {
+    if (!r) return 'No daily report set yet.';
+    if (r.problem) return r.problem;
+    return 'Your daily report is emailed to ' + r.send_to + ' from ' + r.from_inbox + (r.show_in_chat ? ', and also shown here in Claude.' : '. It is not shown in Claude.');
+  }
+
+  function renderReport() {
+    var form = document.getElementById('form-report');
+    var has = state.inboxes.length > 0;
+    document.getElementById('report-empty').hidden = has;
+    form.hidden = !has;
+    if (!has) return;
+    var select = document.getElementById('rp-from');
+    var r = state.daily_report;
+    select.textContent = '';
+    state.inboxes.forEach(function (inbox) {
+      var option = el('option', { value: inbox.label, text: inbox.label + ' (' + inbox.email + ')' });
+      if (r && r.from_inbox === inbox.label) option.selected = true;
+      select.appendChild(option);
+    });
+    if (r) {
+      document.getElementById('rp-to').value = r.send_to;
+      document.getElementById('rp-chat').checked = r.show_in_chat;
+    }
+    document.getElementById('rp-off').hidden = !r;
+    show(form, r && !r.problem ? 'ok' : 'info', reportText(r));
+  }
+
+  document.getElementById('form-report').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var to = document.getElementById('rp-to').value.trim();
+    if (!to) { show(form, 'bad', 'Type the email address that should receive the report.'); return; }
+    busy(form, true, 'Saving…');
+    api('/api/report', { sendTo: to, from: document.getElementById('rp-from').value, showInChat: document.getElementById('rp-chat').checked, lock: document.getElementById('rp-lock').checked })
+      .then(refresh).catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
+  });
+  document.getElementById('rp-off').addEventListener('click', function () {
+    api('/api/report', { sendTo: '' }).then(function () { document.getElementById('rp-to').value = ''; return refresh(); })
+      .catch(function (e) { show(document.getElementById('form-report'), 'bad', e.message); });
+  });
 
   function renderPanels() {
     document.getElementById('google-signin').hidden = !state.google_ready;
@@ -355,11 +488,64 @@
     document.getElementById('ms-signin').hidden = !state.microsoft_ready;
   }
 
+  function renderChief() {
+    document.getElementById('chief-card').hidden = !state.inboxes.length;
+    // Save this computer's time zone once, so a hosted copy shows calendar times right.
+    var browserZone = '';
+    try { browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    if (state.inboxes.length && !state.time_zone && browserZone && !renderChief.savedZone) {
+      renderChief.savedZone = true;
+      api('/api/timezone', { timeZone: browserZone }).then(refresh).catch(function () {});
+    }
+    var vips = document.getElementById('cs-vips');
+    var rules = document.getElementById('cs-rules');
+    if (document.activeElement !== vips) vips.value = (state.vips || []).join('\n');
+    if (document.activeElement !== rules) rules.value = (state.rules || []).join('\n');
+    var list = document.getElementById('snippet-list');
+    list.textContent = '';
+    (state.snippets || []).forEach(function (snippet) {
+      list.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0' }, [
+        el('span', { text: snippet.name, title: snippet.text }),
+        el('span', { class: 'row' }, [
+          el('button', { type: 'button', text: 'Edit', onclick: function () { document.getElementById('sn-name').value = snippet.name; document.getElementById('sn-text').value = snippet.text; document.getElementById('sn-text').focus(); } }),
+          el('button', { type: 'button', text: 'Delete', onclick: function () { api('/api/snippet', { name: snippet.name, text: '' }).then(refresh).catch(function (e) { show(document.getElementById('form-snippet'), 'bad', e.message); }); } })
+        ])
+      ]));
+    });
+  }
+
+  document.getElementById('form-chief').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var lines = function (id) { return document.getElementById(id).value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean); };
+    busy(form, true, 'Saving…');
+    api('/api/vips', { vips: lines('cs-vips') })
+      .then(function () { return api('/api/rules', { rules: lines('cs-rules') }); })
+      .then(function () { show(form, 'ok', 'Saved. Claude uses these in every briefing and sort.'); return refresh(); })
+      .catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
+  });
+
+  document.getElementById('form-snippet').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var name = document.getElementById('sn-name').value.trim();
+    var text = document.getElementById('sn-text').value.trim();
+    if (!name || !text) { show(form, 'bad', 'Give the snippet a name and some text.'); return; }
+    busy(form, true, 'Saving…');
+    api('/api/snippet', { name: name, text: text })
+      .then(function () { document.getElementById('sn-name').value = ''; document.getElementById('sn-text').value = ''; show(form, 'ok', 'Saved "' + name + '".'); return refresh(); })
+      .catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
+  });
+
   function refresh() {
     return api('/api/status').then(function (data) {
       state = data;
       document.getElementById('cfg').textContent = data.config_file ? ' (' + data.config_file + ')' : '';
       renderInboxes();
+      renderReport();
+      renderChief();
+      document.getElementById('export-card').hidden = !state.inboxes.length;
+      renderHosting();
       renderPanels();
     }).catch(function (e) {
       document.getElementById('inboxes').textContent = e.message + ' Ask Claude to open Inbox Hub setup again.';
@@ -373,9 +559,9 @@
   }
 
   // Provider choice
-  Array.prototype.forEach.call(document.querySelectorAll('.choice'), function (button) {
+  Array.prototype.forEach.call(document.querySelectorAll('.choice[data-choice]'), function (button) {
     button.addEventListener('click', function () {
-      Array.prototype.forEach.call(document.querySelectorAll('.choice'), function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      Array.prototype.forEach.call(document.querySelectorAll('.choice[data-choice]'), function (b) { b.setAttribute('aria-pressed', String(b === button)); });
       ['google', 'microsoft', 'other'].forEach(function (name) { document.getElementById('panel-' + name).hidden = name !== button.dataset.choice; });
       var first = document.querySelector('#panel-' + button.dataset.choice + ' input:not([type=file])');
       if (first) first.focus();
@@ -390,8 +576,9 @@
       data.preset = presetFor();
       busy(form, true, 'Checking the login…');
       api('/api/imap', data).then(function (result) {
-        show(form, 'ok', (result.status === 'updated' ? 'Updated ' : 'Connected ') + result.inbox.label + ' (' + result.inbox.email + ').');
-        form.querySelector('input[type=password]').value = '';
+        form.reset();
+        show(form, 'ok', (result.status === 'updated' ? 'Updated ' : 'Connected ') + result.inbox.label + ' (' + result.inbox.email + '). It\'s listed under Your inboxes. To add another, fill in the form again.');
+        form.querySelector('input[name=label]').focus();
         return refresh();
       }).catch(function (e) { show(form, 'bad', e.message); }).finally(function () { busy(form, false); });
     });
@@ -428,7 +615,8 @@
           })();
         });
       }).then(function (result) {
-        show(form, 'ok', 'Connected ' + result.inbox.label + ' (' + result.inbox.email + ').');
+        form.reset();
+        show(form, 'ok', 'Connected ' + result.inbox.label + ' (' + result.inbox.email + '). To add another, fill in the form again.');
         return refresh();
       }).catch(function (e) {
         if (popup && !popup.closed && popup.location.href === 'about:blank') popup.close();
@@ -454,6 +642,37 @@
     var form = event.target;
     api('/api/microsoft/client', { clientId: document.getElementById('ms-client').value })
       .then(refresh).catch(function (e) { show(form, 'bad', e.message); });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-where]'), function (button) {
+    button.addEventListener('click', function () {
+      var where = button.dataset.where;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-where]'), function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-where-panel]'), function (p) { p.hidden = p.dataset.wherePanel !== where; });
+      document.getElementById('export-box').hidden = where === 'desktop';
+    });
+  });
+
+  function renderHosting() {
+    var hb = state.hosted_by || {};
+    // A copy with no hosting provider (HOSTED_BY = null) offers only this computer and self-host.
+    document.querySelector('[data-where="hosted"]').hidden = !state.hosted_by;
+    Array.prototype.forEach.call(document.querySelectorAll('.hb-name'), function (n) { n.textContent = hb.name || 'your provider'; });
+    Array.prototype.forEach.call(document.querySelectorAll('.hb-contact'), function (n) { n.textContent = hb.contact || ''; });
+    Array.prototype.forEach.call(document.querySelectorAll('.hb-mail'), function (a) {
+      a.href = hb.contact ? 'mailto:' + hb.contact + '?subject=' + encodeURIComponent('Hosted Inbox Hub') : '#';
+    });
+  }
+
+  document.getElementById('export-btn').addEventListener('click', function () {
+    var out = document.getElementById('export-value');
+    var status = document.getElementById('export-status');
+    api('/api/export', {}).then(function (r) {
+      out.value = r.value; out.hidden = false; out.select();
+      var copied = navigator.clipboard ? navigator.clipboard.writeText(r.value) : Promise.reject();
+      return copied.then(function () { status.textContent = 'Copied (' + r.inboxes + ' inboxes). Paste it into your secret now.'; },
+        function () { status.textContent = 'Select the value below and copy it.'; });
+    }).catch(function (e) { status.textContent = e.message; });
   });
 
   document.getElementById('test-all').addEventListener('click', function () {

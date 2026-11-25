@@ -184,7 +184,7 @@ export function bareAddress(address) {
   return (match ? match[1] : address).trim();
 }
 
-export function buildMessage({ from, to, cc, bcc, subject, body, inReplyTo, references, includeBcc = false, date = new Date() }) {
+export function buildMessage({ from, to, cc, bcc, subject, body, html, inReplyTo, references, includeBcc = false, date = new Date() }) {
   const domain = bareAddress(from || 'inbox-hub@localhost').split('@')[1] || 'localhost';
   const lines = [
     `From: ${cleanHeader(from)}`,
@@ -199,9 +199,21 @@ export function buildMessage({ from, to, cc, bcc, subject, body, inReplyTo, refe
   );
   if (inReplyTo) lines.push(`In-Reply-To: ${cleanHeader(inReplyTo)}`);
   if (references) lines.push(`References: ${cleanHeader(references)}`);
+  const b64 = (text) => Buffer.from(String(text ?? '').replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n');
+  if (html) {
+    // Plain text first, HTML second: mail apps show the richest part they support.
+    const boundary = `ih-${randomBytes(12).toString('hex')}`;
+    const plain = body ?? htmlToText(html);
+    lines.push('MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${boundary}"`, '');
+    return [
+      lines.join('\r\n'),
+      `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(plain),
+      `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(html),
+      `--${boundary}--`, '',
+    ].join('\r\n');
+  }
   lines.push('MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '');
-  const encoded = Buffer.from(String(body ?? '').replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n');
-  return `${lines.join('\r\n')}\r\n${encoded}\r\n`;
+  return `${lines.join('\r\n')}\r\n${b64(body)}\r\n`;
 }
 
 export function replySubject(subject = '') {

@@ -17,6 +17,8 @@ import { sendSmtp } from '../server/providers/smtp.mjs';
 import { createTools } from '../server/tools.mjs';
 import { connectImap } from '../server/setup-core.mjs';
 import { startSetupServer } from '../server/setup-ui.mjs';
+import { expandEvents, parseEvents } from '../server/ics.mjs';
+import { caldavEndpoint, caldavEvents } from '../server/providers/caldav.mjs';
 
 const home = mkdtempSync(join(tmpdir(), 'inbox-hub-test-'));
 process.env.INBOX_HUB_HOME = home;
@@ -39,6 +41,14 @@ describe('mime', () => {
     assert.equal(parsed.headers.subject, 'Café booking ✓');
     assert.equal(parsed.headers['in-reply-to'], '<orig@x>');
     assert.equal(parsed.text.replace(/\r\n/g, '\n'), 'Hello\nSee you at 9.\n.\nBye');
+  });
+
+  test('builds a multipart/alternative message when html is given', () => {
+    const raw = buildMessage({ from: 'a@x.test', to: 'b@x.test', subject: 'Daily dashboard', html: '<h1>Today</h1><p>3 new &amp; 1 urgent</p>' });
+    assert.match(raw, /^Content-Type: multipart\/alternative; boundary="ih-/m);
+    const parsed = parseMessage(Buffer.from(raw));
+    assert.match(parsed.html, /<h1>Today<\/h1>/);
+    assert.match(parsed.text, /Today\s+3 new & 1 urgent/, 'plain-text fallback is generated');
   });
 
   test('strips header injection from subjects', () => {
@@ -257,7 +267,8 @@ function startImapMock() {
             const m = state.messages.find((x) => x.uid === uid);
             if (!m) continue;
             const seq = state.messages.indexOf(m) + 1;
-            const head = `* ${seq} FETCH (UID ${uid} FLAGS (${m.flags.join(' ')}) INTERNALDATE "${m.date}"`;
+            const extra = /RFC822\.SIZE/.test(args) ? ` RFC822.SIZE ${m.size ?? Buffer.byteLength(m.raw)} BODYSTRUCTURE (${m.structure ?? 'NIL'})` : '';
+            const head = `* ${seq} FETCH (UID ${uid} FLAGS (${m.flags.join(' ')}) INTERNALDATE "${m.date}"${extra}`;
             if (/BODY\.PEEK\[\]/.test(args)) {
               const bytes = Buffer.from(m.raw);
               socket.write(Buffer.concat([Buffer.from(`${head} BODY[] {${bytes.length}}\r\n`), bytes, Buffer.from(')\r\n')]));
@@ -369,6 +380,32 @@ describe('imap provider', () => {
     } finally { await provider.close(); }
   });
 
+  test('chief tools find the Sent folder by its special-use flag', async () => {
+    const previous = loadConfig();
+    saveConfig({ oauthClients: {}, accounts: [account()] });
+    try {
+      const tools = createTools({ connect: connect(), now: () => new Date('2026-11-30T12:00:00Z'), openSetup: false });
+      const result = await tools.find((t) => t.name === 'follow_ups').handler({ days: 30 });
+      assert.equal(result.errors, undefined);
+      assert.ok(imap.state.commands.some((c) => c === 'EXAMINE "Sent Items"'), 'searched the special-use Sent folder');
+      assert.ok(result.checked.sent >= 1);
+    } finally { saveConfig(previous); }
+  });
+
+  test('large messages are read partially and still list attachment names', async () => {
+    const provider = new ImapProvider(account(), { connect: connect() });
+    const m = imap.state.messages[0];
+    m.size = 15_000_000;
+    m.structure = '("TEXT" "PLAIN" NIL NIL NIL "7BIT" 8 1)("APPLICATION" "PDF" ("NAME" "Signed contract.pdf") NIL NIL "BASE64" 14999000) "MIXED"';
+    try {
+      const read = await provider.read({ id: 'INBOX/7' });
+      assert.ok(imap.state.commands.some((c) => /BODY\.PEEK\[\]<0\.400000>/.test(c)), 'asks for the first 400 KB only');
+      assert.deepEqual(read.attachments.map((a) => a.filename), ['Signed contract.pdf']);
+      assert.match(read.note, /Large message \(14648 KB\)/);
+      assert.match(read.body, /Old body/);
+    } finally { delete m.size; delete m.structure; await provider.close(); }
+  });
+
   test('wrong password fails clearly', async () => {
     const provider = new ImapProvider({ ...account(), password: 'nope' }, { connect: connect() });
     await assert.rejects(provider.search({}), /LOGIN failed/);
@@ -420,8 +457,14 @@ describe('tools', () => {
     config.accounts[0].allowSend = true;
     saveConfig(config);
     await assert.rejects(send.handler({ account: 'Better Monday', to: 'a@x.test', subject: 's', body: 'b' }), /confirm: true/);
-    const sent = await send.handler({ account: 'hello@bm.test', to: 'a@x.test', subject: 's', body: 'b', confirm: true });
+    const sent = await send.handler({ account: 'hello@bm.test', to: 'a@x.test', subject: 's', html_body: '<b>hi</b>', confirm: true });
     assert.equal(sent.status, 'sent');
+    const limited = loadConfig();
+    limited.accounts[0].sendOnlyTo = ['owner@bm.test'];
+    saveConfig(limited);
+    await assert.rejects(send.handler({ account: 'Better Monday', to: 'owner@bm.test', cc: 'x@evil.test', subject: 's', body: 'b', confirm: true }), /Not allowed: x@evil\.test/);
+    await assert.rejects(send.handler({ account: 'Better Monday', reply_to_message_id: 'm1', body: 'b', confirm: true }), /give the recipient explicitly/);
+    assert.equal((await send.handler({ account: 'Better Monday', to: 'Owner <OWNER@bm.test>', subject: 's', body: 'b', confirm: true })).status, 'sent');
     const blocked = createTools({ fetchImpl: fakeGmail().fetchImpl, env: { INBOX_HUB_DISABLE_SEND: '1' } }).find((t) => t.name === 'send_email');
     await assert.rejects(blocked.handler({ account: 'Better Monday', to: 'a@x.test', subject: 's', body: 'b', confirm: true }), /disabled on this computer/);
   });
@@ -474,7 +517,7 @@ describe('mcp server', () => {
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
       const list = await call(2, 'tools/list', {});
       assert.deepEqual(list.result.tools.map((t) => t.name),
-        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'draft_email', 'send_email']);
+        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'calendar_events', 'triage_email', 'follow_ups', 'noise_report', 'set_vips', 'set_house_rules', 'save_snippet', 'draft_email', 'send_email']);
       const inboxes = await call(3, 'tools/call', { name: 'list_inboxes', arguments: {} });
       const payload = JSON.parse(inboxes.result.content[0].text);
       assert.equal(payload.inboxes.length, 2);
@@ -544,8 +587,27 @@ describe('setup page', () => {
     const status = await (await fetch(`${base()}/api/status`, { headers: { 'x-inbox-hub-token': setup.token } })).json();
     assert.deepEqual(status.inboxes.map((i) => [i.label, i.can_send]), [['CueFlow', false]]);
     assert.equal(JSON.stringify(status).includes('pw'), false, 'passwords never come back to the page');
+    assert.ok(status.hosted_by?.name, 'the page can name who offers hosting');
 
     assert.equal((await (await post('/api/send', { label: 'CueFlow', allow: true })).json()).can_send, true);
+    assert.deepEqual((await (await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: 'me@zoho.test, boss@x.test' })).json()).send_only_to, ['me@zoho.test', 'boss@x.test']);
+    assert.equal((await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: 'not-an-email' })).status, 400);
+    assert.equal((await (await post('/api/send', { label: 'CueFlow', allow: true, onlyTo: '' })).json()).send_only_to, undefined);
+
+    // Daily report: recipient, sending inbox, chat copy; locks the inbox to that address.
+    assert.equal((await post('/api/report', { sendTo: 'nope', from: 'CueFlow' })).status, 400);
+    const report = await (await post('/api/report', { sendTo: 'owner@x.test', from: 'CueFlow', showInChat: true, lock: true })).json();
+    assert.deepEqual(report.daily_report, { send_to: 'owner@x.test', from_inbox: 'CueFlow', show_in_chat: true });
+    assert.deepEqual(report.inbox.send_only_to, ['owner@x.test']);
+    assert.equal(report.inbox.can_send, true);
+    const listed = await createTools().find((t) => t.name === 'list_inboxes').handler({});
+    assert.equal(listed.daily_report.send_to, 'owner@x.test');
+    const exported = await (await post('/api/export', {})).json();
+    const decoded = JSON.parse(Buffer.from(exported.value, 'base64').toString('utf8'));
+    assert.equal(decoded.accounts[0].email, 'me@zoho.test');
+    assert.equal(decoded.dailyReport.sendTo, 'owner@x.test');
+    assert.equal((await (await post('/api/report', { sendTo: '' })).json()).daily_report, null);
+
     assert.equal((await (await post('/api/rename', { label: 'CueFlow', newLabel: 'CueFlow Support' })).json()).label, 'CueFlow Support');
     await post('/api/remove', { label: 'CueFlow Support' });
     assert.equal(loadConfig().accounts.length, 0);
@@ -558,5 +620,128 @@ describe('setup page', () => {
     const status = await (await fetch(`${base()}/api/status`, { headers: { 'x-inbox-hub-token': setup.token } })).json();
     assert.equal(status.google_ready, true);
     assert.equal(status.microsoft_ready, true);
+  });
+});
+
+// ---------------------------------------------------------------- calendars
+
+const ICS = [
+  'BEGIN:VCALENDAR',
+  'BEGIN:VEVENT',
+  'UID:one',
+  'SUMMARY:Roof inspection\\, Oak St',
+  'DTSTART;TZID=America/Chicago:20261125T090000',
+  'DTEND;TZID=America/Chicago:20261125T100000',
+  'LOCATION:12 Oak St',
+  'ATTENDEE;CN=Ana;PARTSTAT=ACCEPTED:mailto:ana@x.test',
+  'BEGIN:VALARM',
+  'TRIGGER:-PT15M',
+  'END:VALARM',
+  'END:VEVENT',
+  'BEGIN:VEVENT',
+  'UID:allday',
+  'SUMMARY:Thanksgiving',
+  'DTSTART;VALUE=DATE:20261126',
+  'DTEND;VALUE=DATE:20261127',
+  'END:VEVENT',
+  'BEGIN:VEVENT',
+  'UID:weekly',
+  'SUMMARY:Team standup',
+  'DTSTART:20261102T150000Z',
+  'DURATION:PT30M',
+  'RRULE:FREQ=WEEKLY;BYDAY=MO,WE',
+  'EXDATE:20261125T150000Z',
+  'END:VEVENT',
+  'BEGIN:VEVENT',
+  'UID:weekly',
+  'RECURRENCE-ID:20261130T150000Z',
+  'SUMMARY:Team standup (moved)',
+  'DTSTART:20261130T170000Z',
+  'DTEND:20261130T173000Z',
+  'END:VEVENT',
+  'END:VCALENDAR',
+].join('\r\n');
+
+describe('calendar', () => {
+  test('parses time zones, all-day events, escapes and attendees', () => {
+    const events = parseEvents(ICS);
+    const roof = events.find((e) => e.uid === 'one');
+    assert.equal(roof.title, 'Roof inspection, Oak St');
+    assert.equal(roof.start.toISOString(), '2026-11-25T15:00:00.000Z', 'CST is UTC-6');
+    assert.deepEqual(roof.attendees, [{ email: 'ana@x.test', name: 'Ana', status: 'accepted' }]);
+    const holiday = events.find((e) => e.uid === 'allday');
+    assert.equal(holiday.all_day, true);
+    assert.equal(holiday.start.toISOString(), '2026-11-26T00:00:00.000Z');
+  });
+
+  test('expands weekly recurrences with exceptions and moved instances', () => {
+    const from = new Date('2026-11-23T00:00:00Z');
+    const to = new Date('2026-12-01T00:00:00Z');
+    const standups = expandEvents(parseEvents(ICS), from, to).filter((e) => e.uid === 'weekly').map((e) => [e.title, e.start.toISOString()]);
+    assert.deepEqual(standups, [
+      ['Team standup', '2026-11-23T15:00:00.000Z'],
+      ['Team standup (moved)', '2026-11-30T17:00:00.000Z'],
+    ]);
+  });
+
+  test('knows where calendars live for each provider', () => {
+    assert.equal(caldavEndpoint({ email: 'a@gmail.com', imap: { host: 'imap.gmail.com' } }).url, 'https://www.google.com/calendar/dav/a%40gmail.com/events/');
+    assert.equal(caldavEndpoint({ email: 'a@icloud.com', imap: { host: 'imap.mail.me.com' } }).url, 'https://caldav.icloud.com/');
+    assert.equal(caldavEndpoint({ email: 'a@shop.test', imap: { host: 'mail.shop.test' } }).url, 'https://shop.test/.well-known/caldav');
+  });
+
+  test('discovers calendars over CalDAV and reads events', async () => {
+    const calls = [];
+    const multistatus = (inner) => `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">${inner}</D:multistatus>`;
+    const fetchImpl = async (url, options) => {
+      calls.push({ url, method: options.method, depth: options.headers.depth, auth: options.headers.authorization });
+      const text = (body) => ({ ok: false, status: 207, url, text: async () => body });
+      if (options.method === 'PROPFIND' && url === 'https://caldav.icloud.com/') {
+        return text(multistatus('<D:response><D:href>/</D:href><D:propstat><D:prop><D:current-user-principal><D:href>/123/principal/</D:href></D:current-user-principal></D:prop></D:propstat></D:response>'));
+      }
+      if (options.method === 'PROPFIND' && url.endsWith('/123/principal/')) {
+        return text(multistatus('<D:response><D:href>/123/principal/</D:href><D:propstat><D:prop><C:calendar-home-set><D:href>https://p01-caldav.icloud.com/123/calendars/</D:href></C:calendar-home-set></D:prop></D:propstat></D:response>'));
+      }
+      if (options.method === 'PROPFIND' && url.endsWith('/calendars/')) {
+        return text(multistatus([
+          '<D:response><D:href>/123/calendars/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response>',
+          '<D:response><D:href>/123/calendars/work/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>Work &amp; Jobs</D:displayname><C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set></D:prop></D:propstat></D:response>',
+          '<D:response><D:href>/123/calendars/tasks/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>Reminders</D:displayname><C:supported-calendar-component-set><C:comp name="VTODO"/></C:supported-calendar-component-set></D:prop></D:propstat></D:response>',
+        ].join('')));
+      }
+      if (options.method === 'REPORT') {
+        const escaped = ICS.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        return text(multistatus(`<D:response><D:href>/123/calendars/work/1.ics</D:href><D:propstat><D:prop><C:calendar-data>${escaped}</C:calendar-data></D:prop></D:propstat></D:response>`));
+      }
+      return { ok: false, status: 404, url, text: async () => '' };
+    };
+    const account = { email: 'me@icloud.test', imap: { host: 'imap.mail.me.com' } };
+    // Like Cloudflare Workers: fetch throws when called as a method of another object.
+    const strictFetch = function (...args) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return fetchImpl(...args);
+    };
+    const events = await caldavEvents(account, 'app-pw', { from: new Date('2026-11-24T00:00:00Z'), to: new Date('2026-11-27T00:00:00Z'), fetchImpl: strictFetch });
+    assert.deepEqual(events.map((e) => [e.calendar, e.title]).sort(), [['Work & Jobs', 'Roof inspection, Oak St'], ['Work & Jobs', 'Thanksgiving']]);
+    assert.equal(calls.filter((c) => c.method === 'REPORT').length, 1, 'the reminders list is skipped');
+    assert.equal(calls[0].auth, `Basic ${Buffer.from('me@icloud.test:app-pw').toString('base64')}`);
+  });
+
+  test('calendar_events merges accounts and isolates failures', async () => {
+    saveConfig({ oauthClients: {}, accounts: [
+      { id: 'pp', label: 'Party Porch', provider: 'imap', email: 'pp@gmail.com', password: 'x', imap: { host: 'imap.gmail.com' }, smtp: { host: 'smtp.gmail.com' } },
+      { id: 'bm', label: 'Better Monday', provider: 'imap', email: 'hello@bm.test', password: 'bad', imap: { host: 'imap.gmail.com' }, smtp: { host: 'smtp.gmail.com' } },
+    ] });
+    const fetchImpl = async (url, options) => {
+      if (options.headers.authorization.includes(Buffer.from('hello@bm.test:bad').toString('base64'))) return { ok: false, status: 401, url, text: async () => '' };
+      const body = `<multistatus xmlns="DAV:"><response><href>/x.ics</href><propstat><prop><calendar-data xmlns="urn:ietf:params:xml:ns:caldav">${ICS.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</calendar-data></prop></propstat></response></multistatus>`;
+      return { ok: false, status: 207, url, text: async () => body };
+    };
+    const tool = createTools({ fetchImpl, now: () => new Date('2026-11-25T00:00:00Z') }).find((t) => t.name === 'calendar_events');
+    const result = await tool.handler({ days: 2 });
+    assert.deepEqual(result.events.map((e) => [e.account, e.title]), [['Party Porch', 'Roof inspection, Oak St'], ['Party Porch', 'Thanksgiving']]);
+    assert.deepEqual(result.by_account, { 'Party Porch': 2, 'Better Monday': 0 });
+    assert.match(result.errors[0].error, /rejected the app password/);
+    assert.match(result.events[1].when, /Nov 26 \(all day\)/);
   });
 });

@@ -1,13 +1,15 @@
 // Gmail / Google Workspace through the Gmail REST API with a per-account OAuth refresh token.
-
 import { buildMessage, htmlToText, replySubject } from '../mime.mjs';
+import { unsubscribeLink } from '../chief.mjs';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const BATCH_URL = 'https://gmail.googleapis.com/batch/gmail/v1';
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GMAIL_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.compose',
+  'https://www.googleapis.com/auth/calendar.readonly',
 ];
 
 export class GmailProvider {
@@ -15,7 +17,8 @@ export class GmailProvider {
     if (!client?.clientId) throw new Error('Google OAuth client is not configured. Run: inbox-hub add-gmail');
     this.account = account;
     this.client = client;
-    this.fetch = fetchImpl;
+    // Never call fetch as a method: Cloudflare Workers throw "Illegal invocation" when `this` is not the global.
+    this.fetch = (...args) => fetchImpl(...args);
     this.accessToken = null;
     this.expiresAt = 0;
   }
@@ -58,13 +61,42 @@ export class GmailProvider {
     return data;
   }
 
+  // Several GETs in one HTTP request (Gmail batch API). A hosted copy on Cloudflare's free
+  // plan may make only 50 outgoing requests per call, so 25 messages must not cost 25 requests.
+  // Falls back to one request each if the batch endpoint fails.
+  async getMany(paths) {
+    if (paths.length < 3) return Promise.all(paths.map((p) => this.api(p)));
+    try {
+      const boundary = `ih-batch-${Math.random().toString(36).slice(2)}`;
+      const body = `${paths.map((p, i) => `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <item${i}>\r\n\r\nGET /gmail/v1/users/me${p}\r\n\r\n`).join('')}--${boundary}--`;
+      const response = await this.fetch(BATCH_URL, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await this.token()}`, 'content-type': `multipart/mixed; boundary=${boundary}` },
+        body,
+      });
+      const type = response.headers?.get?.('content-type') ?? '';
+      const replyBoundary = type.match(/boundary="?([^";]+)"?/i)?.[1];
+      if (!response.ok || !replyBoundary) throw new Error('batch unavailable');
+      const results = parseBatch(await response.text(), replyBoundary);
+      return paths.map((p, i) => {
+        const r = results.get(`item${i}`);
+        if (!r) throw new Error('batch reply incomplete');
+        if (r.status >= 400) throw new Error(`Gmail API ${r.status}: ${r.body?.error?.message || 'request failed'}`);
+        return r.body;
+      });
+    } catch (error) {
+      if (/^Gmail API \d/.test(error.message)) throw error;
+      return Promise.all(paths.map((p) => this.api(p)));
+    }
+  }
+
   async search({ query = '', maxResults = 10 }) {
     const params = new URLSearchParams({ maxResults: String(maxResults) });
     if (query) params.set('q', query);
     const list = await this.api(`/messages?${params}`);
     const ids = (list.messages ?? []).map((m) => m.id);
-    const headers = ['From', 'To', 'Subject', 'Date'].map((h) => `metadataHeaders=${h}`).join('&');
-    const messages = await Promise.all(ids.map((id) => this.api(`/messages/${id}?format=metadata&${headers}`)));
+    const headers = ['From', 'To', 'Subject', 'Date', 'List-Unsubscribe'].map((h) => `metadataHeaders=${h}`).join('&');
+    const messages = await this.getMany(ids.map((id) => `/messages/${id}?format=metadata&${headers}`));
     return messages.map((message) => {
       const h = headerMap(message.payload?.headers);
       return {
@@ -77,6 +109,8 @@ export class GmailProvider {
         snippet: decodeEntities(message.snippet ?? ''),
         unread: (message.labelIds ?? []).includes('UNREAD'),
         labels: (message.labelIds ?? []).filter((l) => !l.startsWith('CATEGORY_') && l !== 'UNREAD'),
+        ...(unsubscribeLink(h['list-unsubscribe']) ? { unsubscribe: unsubscribeLink(h['list-unsubscribe']) } : {}),
+        ...((message.labelIds ?? []).some((l) => l === 'CATEGORY_PROMOTIONS' || l === 'CATEGORY_UPDATES') ? { bulk: true } : {}),
       };
     });
   }
@@ -126,7 +160,7 @@ export class GmailProvider {
     }
     if (!to) throw new Error('Recipient (to) is required.');
     const from = this.account.displayName ? `${this.account.displayName} <${this.account.email}>` : this.account.email;
-    const raw = buildMessage({ from, to, cc: input.cc, bcc: input.bcc, subject, body: input.body, inReplyTo, references, includeBcc: true });
+    const raw = buildMessage({ from, to, cc: input.cc, bcc: input.bcc, subject, body: input.body, html: input.html, inReplyTo, references, includeBcc: true });
     return { raw: Buffer.from(raw, 'utf8').toString('base64url'), threadId, to, subject };
   }
 
@@ -142,7 +176,49 @@ export class GmailProvider {
     return { message_id: sent.id, thread_id: sent.threadId, to, subject };
   }
 
+  async events({ from, to }) {
+    const params = new URLSearchParams({
+      timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250',
+    });
+    const response = await this.fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, {
+      headers: { authorization: `Bearer ${await this.token()}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 403 || response.status === 401) {
+      throw new Error(`Calendar access wasn't granted for "${this.account.label}". Reconnect it with Google sign-in on the setup page to allow calendar.`);
+    }
+    if (!response.ok) throw new Error(`Google Calendar ${response.status}: ${data.error?.message || 'request failed'}`);
+    return (data.items ?? []).filter((e) => e.status !== 'cancelled').map((e) => ({
+      uid: e.id,
+      calendar: data.summary || 'Calendar',
+      title: e.summary || '(no title)',
+      start: new Date(e.start?.dateTime || `${e.start?.date}T00:00:00Z`),
+      end: new Date(e.end?.dateTime || `${e.end?.date}T00:00:00Z`),
+      all_day: Boolean(e.start?.date),
+      location: e.location || '',
+      description: e.description || '',
+      organizer: e.organizer?.email || '',
+      attendees: (e.attendees ?? []).map((a) => ({ email: a.email, name: a.displayName || '', status: a.responseStatus || '' })),
+      url: e.htmlLink || '',
+    }));
+  }
+
   async close() {}
+}
+
+// Parses a Gmail batch reply into Content-ID -> { status, body }.
+export function parseBatch(text, boundary) {
+  const out = new Map();
+  for (const part of text.split(`--${boundary}`)) {
+    const id = part.match(/Content-ID:\s*<?response-([^>\s]+)>?/i)?.[1];
+    const status = Number(part.match(/HTTP\/1\.1 (\d{3})/)?.[1]);
+    if (!id || !status) continue;
+    const start = part.indexOf('{');
+    let body = {};
+    if (start !== -1) { try { body = JSON.parse(part.slice(start, part.lastIndexOf('}') + 1)); } catch { body = {}; } }
+    out.set(id, { status, body });
+  }
+  return out;
 }
 
 function headerMap(headers = []) {

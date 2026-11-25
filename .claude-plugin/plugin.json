@@ -1,7 +1,7 @@
 {
   "name": "inbox-hub",
-  "version": "0.1.0",
-  "description": "Connect several email inboxes (Gmail, Google Workspace, or any IMAP mailbox) to Claude at once. Search, read and draft across all of them; send only from inboxes you allow.",
+  "version": "0.8.3",
+  "description": "Your email chief of staff: connect every inbox and calendar to Claude at once (Gmail, Outlook, any IMAP). Daily report, follow-ups, VIPs, smart sorting and noise cleanup; sends only from inboxes you allow.",
   "author": {
     "name": "Better Monday Services",
     "url": "https://bettermondayservices.com"

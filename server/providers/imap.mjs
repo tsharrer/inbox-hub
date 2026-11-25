@@ -3,9 +3,11 @@
 
 import net from 'node:net';
 import tls from 'node:tls';
-import { buildMessage, htmlToText, parseMessage, replySubject } from '../mime.mjs';
+import { buildMessage, decodeHeaderValue, htmlToText, parseMessage, replySubject } from '../mime.mjs';
 import { toImapSearch } from '../query.mjs';
+import { unsubscribeLink } from '../chief.mjs';
 import { sendSmtp } from './smtp.mjs';
+import { caldavEvents } from './caldav.mjs';
 
 const TIMEOUT_MS = 30_000;
 
@@ -131,6 +133,13 @@ function fetchSections(unit) {
   return sections;
 }
 
+const READ_LIMIT = 400_000;
+
+function structureFilenames(text) {
+  const names = [...String(text).matchAll(/"(?:FILENAME|NAME)" "((?:[^"\\]|\\.)*)"/gi)].map((m) => decodeHeaderValue(m[1].replace(/\\(.)/g, '$1')));
+  return [...new Set(names)].filter(Boolean);
+}
+
 function fetchMeta(unit) {
   return {
     uid: Number(unit.text.match(/UID (\d+)/i)?.[1]),
@@ -167,9 +176,10 @@ function parseListLine(unit) {
 }
 
 export class ImapProvider {
-  constructor(account, { connect } = {}) {
+  constructor(account, { connect, fetchImpl } = {}) {
     this.account = account;
     this.connect = connect;
+    this.fetchImpl = fetchImpl;
     this.client = null;
   }
 
@@ -224,7 +234,7 @@ export class ImapProvider {
     // Fetch a few extra when we must trim by exact time.
     const take = uids.slice(0, since || before ? maxResults * 3 : maxResults);
     if (!take.length) return unsupported.length ? Object.assign([], { unsupported }) : [];
-    const fields = 'BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)]';
+    const fields = 'BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE LIST-UNSUBSCRIBE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)]';
     const response = await client.command(`UID FETCH ${take.join(',')} (UID FLAGS INTERNALDATE ${fields} BODY.PEEK[TEXT]<0.3000>)`);
     let results = response.untagged.filter((u) => /^\* \d+ FETCH/i.test(u.text)).map((unit) => {
       const meta = fetchMeta(unit);
@@ -243,6 +253,7 @@ export class ImapProvider {
         snippet,
         unread: !meta.flags.some((f) => f.toLowerCase() === '\\seen'),
         labels: [folder],
+        ...(unsubscribeLink(preview.headers['list-unsubscribe']) ? { unsubscribe: unsubscribeLink(preview.headers['list-unsubscribe']) } : {}),
       };
     });
     if (since) results = results.filter((r) => !r.date || new Date(r.date) >= since);
@@ -257,16 +268,27 @@ export class ImapProvider {
     const { folder, uid } = splitId(id);
     const client = await this.session();
     await client.command(`EXAMINE ${imapQuote(folder)}`);
-    const { untagged } = await client.command(`UID FETCH ${uid} (UID FLAGS INTERNALDATE BODY.PEEK[])`);
+    // Only the first READ_LIMIT bytes: the text comes first, and a 15 MB attachment would
+    // otherwise cost a hosted copy far more CPU than Cloudflare's free plan allows.
+    const { untagged } = await client.command(`UID FETCH ${uid} (UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[]<0.${READ_LIMIT}>)`);
     const unit = untagged.find((u) => /^\* \d+ FETCH/i.test(u.text));
     if (!unit) throw new Error(`Message ${id} was not found (it may have been moved or deleted).`);
-    return { unit, raw: fetchSections(unit)['BODY[]'] ?? Buffer.alloc(0), folder, uid };
+    const raw = fetchSections(unit)['BODY[]'] ?? Buffer.alloc(0);
+    const size = Number(unit.text.match(/RFC822\.SIZE (\d+)/i)?.[1]) || raw.length;
+    return { unit, raw, folder, uid, truncated: size > raw.length, size };
   }
 
   async read({ id }) {
-    const { unit, raw, folder, uid } = await this.fetchRaw(id);
+    const { unit, raw, folder, uid, truncated, size } = await this.fetchRaw(id);
     const meta = fetchMeta(unit);
     const message = parseMessage(raw);
+    if (truncated) {
+      // Attachment names from the structure, since their bytes were not downloaded.
+      const known = new Set(message.attachments.map((a) => a.filename));
+      for (const name of structureFilenames(unit.text)) {
+        if (!known.has(name)) { message.attachments.push({ filename: name }); known.add(name); }
+      }
+    }
     const h = message.headers;
     return {
       id: `${folder}/${uid}`,
@@ -280,6 +302,7 @@ export class ImapProvider {
       unread: !meta.flags.some((f) => f.toLowerCase() === '\\seen'),
       body: message.text.trim() || htmlToText(message.html),
       attachments: message.attachments,
+      ...(truncated ? { note: `Large message (${Math.round(size / 1024)} KB): only the start was downloaded; attachments are listed by name.` } : {}),
       message_id_header: h['message-id'] ?? '',
     };
   }
@@ -316,7 +339,7 @@ export class ImapProvider {
 
   async draft(input) {
     const headers = await this.compose(input);
-    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body, includeBcc: true });
+    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body, html: input.html, includeBcc: true });
     const folder = await this.specialFolder('Drafts', 'Drafts');
     const client = await this.session();
     await client.command(`APPEND ${imapQuote(folder)} (\\Draft \\Seen)`, { literal: raw });
@@ -325,7 +348,7 @@ export class ImapProvider {
 
   async send(input) {
     const headers = await this.compose(input);
-    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body });
+    const raw = buildMessage({ ...headers, cc: input.cc, bcc: input.bcc, body: input.body, html: input.html });
     const { smtp } = this.account;
     await sendSmtp({
       host: smtp.host,
@@ -348,6 +371,10 @@ export class ImapProvider {
       } catch { savedTo = null; }
     }
     return { to: headers.to, subject: headers.subject, saved_to: savedTo };
+  }
+
+  async events({ from, to }) {
+    return caldavEvents(this.account, this.password(), { from, to, fetchImpl: this.fetchImpl });
   }
 
   async close() {

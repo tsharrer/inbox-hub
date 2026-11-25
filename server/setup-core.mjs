@@ -4,11 +4,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { findAccount, loadConfig, publicAccount, saveConfig, slugify } from './config.mjs';
+import { findAccount, loadConfig, publicAccount, publicDailyReport, saveConfig, slugify } from './config.mjs';
 import { GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL } from './providers/gmail.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
 import { createTools } from './tools.mjs';
+import { HOSTED_BY } from './branding.mjs';
+export { setRules, setSnippet, setTimeZone, setVips } from './preferences.mjs';
 
 export const IMAP_PRESETS = {
   gmail: { name: 'Gmail / Google Workspace', imap: { host: 'imap.gmail.com', port: 993 }, smtp: { host: 'smtp.gmail.com', port: 465 } },
@@ -65,6 +67,12 @@ export function setupStatus() {
   const config = loadConfig();
   return {
     inboxes: config.accounts.map(publicAccount),
+    daily_report: publicDailyReport(config),
+    vips: config.vips ?? [],
+    rules: config.rules ?? [],
+    snippets: config.snippets ?? [],
+    time_zone: config.timeZone ?? null,
+    hosted_by: HOSTED_BY,
     google_ready: Boolean(config.oauthClients.google?.clientId || process.env.INBOX_HUB_GOOGLE_CLIENT_ID),
     microsoft_ready: Boolean(config.oauthClients.microsoft?.clientId || process.env.INBOX_HUB_MICROSOFT_CLIENT_ID),
   };
@@ -247,9 +255,9 @@ export async function connectImap({
   try {
     await probe.session();
   } catch (error) {
-    throw new Error(/LOGIN|AUTH/i.test(error.message)
-      ? 'The mail server rejected that email and password. For Gmail, iCloud, Yahoo and Zoho use an app password, not your normal password.'
-      : `Could not reach ${imap.host}: ${error.message}`);
+    if (!/LOGIN|AUTH/i.test(error.message)) throw new Error(`Could not reach ${imap.host}: ${error.message}`);
+    const reason = error.message.replace(/^IMAP LOGIN failed:\s*/i, '').replace(/^NO\s*/i, '').trim();
+    throw new Error(`The mail server rejected that email and password${reason ? ` ("${reason}")` : ''}. For Gmail, iCloud, Yahoo and Zoho use an app password, not your normal password.`);
   } finally {
     await probe.close();
   }
@@ -275,12 +283,50 @@ export async function testInboxes(key, options = {}) {
   return results;
 }
 
-export function setAllowSend(key, allow) {
+// onlyTo: optional list of the only addresses Claude may send to from this inbox
+// (for example the owner's own address for automatic reports). Empty or null = any.
+export function setAllowSend(key, allow, onlyTo) {
   const config = loadConfig();
   const account = findAccount(config, key);
   account.allowSend = Boolean(allow);
+  if (onlyTo !== undefined) {
+    const list = (Array.isArray(onlyTo) ? onlyTo : String(onlyTo ?? '').split(/[,;\s]+/)).map((a) => a.trim()).filter(Boolean);
+    const bad = list.filter((a) => !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(a));
+    if (bad.length) throw new Error(`Not an email address: ${bad.join(', ')}`);
+    if (list.length) account.sendOnlyTo = list; else delete account.sendOnlyTo;
+  }
   saveConfig(config);
   return publicAccount(account);
+}
+
+// The daily report: which address receives it, which inbox sends it, and whether
+// Claude also shows it in the chat. Saving turns on sending for that inbox and, unless
+// lock is false, limits that inbox to sending only to this address.
+export function setDailyReport({ sendTo, from, showInChat = true, lock = true } = {}) {
+  const config = loadConfig();
+  const address = String(sendTo ?? '').trim();
+  if (!address) {
+    delete config.dailyReport;
+    saveConfig(config);
+    return { daily_report: null };
+  }
+  if (!/^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/.test(address)) throw new Error(`Not an email address: ${address}`);
+  if (!config.accounts.length) throw new Error('Connect an inbox first; the daily report is sent from one of your inboxes.');
+  const account = from ? findAccount(config, from) : config.accounts[0];
+  account.allowSend = true;
+  if (lock) account.sendOnlyTo = [address];
+  else if (account.sendOnlyTo?.length && !account.sendOnlyTo.some((a) => a.toLowerCase() === address.toLowerCase())) account.sendOnlyTo.push(address);
+  config.dailyReport = { sendTo: address, fromInbox: account.id, showInChat: showInChat !== false };
+  saveConfig(config);
+  return { daily_report: publicDailyReport(config), inbox: publicAccount(account) };
+}
+
+// One value holding every inbox sign-in (and the daily report setting), for a private
+// hosted copy or a scheduled run. It contains passwords: only paste it into a secret.
+export function exportInboxes() {
+  const config = loadConfig();
+  const value = { version: 1, oauthClients: config.oauthClients, accounts: config.accounts, ...(config.dailyReport ? { dailyReport: config.dailyReport } : {}), ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}) };
+  return { value: Buffer.from(JSON.stringify(value)).toString('base64'), inboxes: config.accounts.length };
 }
 
 export function renameInbox(key, label) {

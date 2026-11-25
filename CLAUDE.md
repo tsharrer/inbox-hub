@@ -5,6 +5,8 @@ by Better Monday Services; each buyer runs it on their own computer with their o
 
 - `server/`: MCP server (`index.mjs`, `mcp.mjs`, `tools.mjs`), providers (Gmail API,
   Microsoft Graph, IMAP/SMTP), and the local setup page (`setup-ui.mjs`, `setup-page.html`).
+- `cloud/`: optional hosted copy (Cloudflare Worker: MCP at /mcp + one-owner OAuth; self-host with
+  secrets, or host for a customer with KV + /setup). Reuses `server/`; excluded from the .mcpb. `server/version.mjs` must match too.
 - `bin/inbox-hub.mjs`: CLI; with no arguments it opens the setup page.
 - `manifest.json`: Claude desktop bundle (.mcpb). `.claude-plugin/`: Claude Code plugin and marketplace.
 - No npm dependencies. Keep it that way: buyers install with no build step. Node 18+.

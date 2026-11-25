@@ -1,0 +1,48 @@
+# Inbox Hub Cloud (optional)
+
+Inbox Hub runs on your computer by default. It's free and private, and your sign-ins never leave your machine. The catch is that it only works in the Claude desktop app, while that computer is on.
+
+Inbox Hub Cloud is the same tool running on a small server, so Claude can use your inboxes **on the web, in the desktop app and on your phone**, with your computer off. You add it to Claude once, as a custom connector, and sign in with a passphrase only you know.
+
+There are two ways to run it:
+
+| | Self-host | Hosted for you |
+| --- | --- | --- |
+| Who runs the server | You, on your own free Cloudflare account | Whoever sold or set up Inbox Hub for you, on their Cloudflare account |
+| Where your sign-ins live | Encrypted Cloudflare secrets in **your** account | Encrypted in **their** account. They don't see them in normal use, but whoever runs a server can technically read what's on it. |
+| Cost | Free (Cloudflare Workers free plan) | Whatever they charge |
+| Effort | About 15 minutes with Claude Code in a terminal | Paste one value into a web page |
+
+## Self-host on your own Cloudflare account
+
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 18+, and this folder: your copy of the Inbox Hub repo, or the downloaded source.
+
+1. On the desktop setup page, under **Where Inbox Hub runs**, pick **Hosted for you** or **Self-host** and click **Create and copy**. Keep it on your clipboard and paste it only in step 4.
+2. In a terminal, from the repo folder: `npx wrangler login` (approve in the browser).
+3. Deploy: `npx wrangler deploy --config cloud/wrangler.jsonc`. It prints your address, like `https://inbox-hub.<you>.workers.dev`.
+4. Set three secrets. Each command asks you to paste a value:
+   - `npx wrangler secret put INBOX_HUB_ACCOUNTS --config cloud/wrangler.jsonc`: paste the value from step 1.
+   - `npx wrangler secret put OWNER_PASSPHRASE --config cloud/wrangler.jsonc`: a passphrase of 16+ characters. Save it in your password manager.
+   - `npx wrangler secret put SIGNING_KEY --config cloud/wrangler.jsonc`: 48+ random characters, for example the output of `openssl rand -base64 48`.
+5. In Claude, open [Settings → Connectors](https://claude.ai/settings/connectors), click **Add custom connector**, name it **Inbox Hub**, paste `https://inbox-hub.<you>.workers.dev/mcp`, click **Connect**, and type your passphrase.
+
+To change inboxes later, change them on the desktop setup page, copy again, and repeat the `INBOX_HUB_ACCOUNTS` command.
+
+## Hosting for a customer (providers)
+
+Run one Worker per customer so nobody shares a server. The customer uploads their own inboxes and picks their own passphrase on the server's `/setup` page, so you never handle those values.
+
+1. Copy `cloud/wrangler.jsonc` and change `name` to something like `inbox-hub-<customer>`.
+2. `npx wrangler kv namespace create INBOX_STORE`, then uncomment `kv_namespaces` and paste the id.
+3. `npx wrangler deploy --config <that file>`
+4. Secrets: `SIGNING_KEY` (48+ random characters) and `SETUP_CODE` (a long random code, e.g. `openssl rand -hex 16`). Don't set `INBOX_HUB_ACCOUNTS` or `OWNER_PASSPHRASE`.
+5. Send the customer the address `https://<name>.<you>.workers.dev/setup` and the setup code, through different channels if you can. On that page they paste their inboxes, choose a passphrase, and get their connector address. The setup code stops working once they've finished. After that, only their passphrase can update their inboxes.
+
+Inbox sign-ins are stored encrypted (AES-GCM, with a key derived from `SIGNING_KEY`). The passphrase is stored only as a salted PBKDF2 hash. Be honest with customers: the host holds both the encrypted data and the key.
+
+## How it works
+
+- `/mcp`: the same Inbox Hub tools as the desktop, minus the setup page, over MCP Streamable HTTP.
+- Sign-in: a small OAuth 2.1 server (`/register`, `/authorize`, `/token`) for the one owner. Only Claude's own callback addresses can register, PKCE is required, access tokens last 1 hour, and refresh tokens last 90 days. Changing `SIGNING_KEY` signs every device out.
+- Sending follows the same per-inbox rules as the desktop: off unless allowed, `confirm: true`, and **Only send to**.
+- Tested by `test/cloud.test.mjs`, with no network needed.

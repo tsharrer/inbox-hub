@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { configPath } from './config.mjs';
 import {
   connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
-  saveGoogleClient, saveMicrosoftClient, setAllowSend, setupStatus, testInboxes,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
 } from './setup-core.mjs';
 
 const SETUP_PAGE = readFileSync(new URL('./setup-page.html', import.meta.url), 'utf8');
@@ -20,7 +20,7 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
   const jobs = new Map();
   const actions = {
     connectGmail, connectImap, connectOutlook, removeInbox, renameInbox,
-    saveGoogleClient, saveMicrosoftClient, setAllowSend, setupStatus, testInboxes, ...core,
+    saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone, ...core,
   };
   let idleTimer;
   let server;
@@ -61,7 +61,13 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
       return job;
     },
     'POST /api/test': async (body) => ({ results: await actions.testInboxes(body.label || undefined) }),
-    'POST /api/send': (body) => actions.setAllowSend(body.label, body.allow),
+    'POST /api/send': (body) => actions.setAllowSend(body.label, body.allow, body.onlyTo),
+    'POST /api/report': (body) => actions.setDailyReport({ sendTo: body.sendTo, from: body.from, showInChat: body.showInChat, lock: body.lock }),
+    'POST /api/export': () => actions.exportInboxes(),
+    'POST /api/vips': (body) => actions.setVips(body.vips ?? []),
+    'POST /api/rules': (body) => actions.setRules(body.rules ?? []),
+    'POST /api/timezone': (body) => actions.setTimeZone(body.timeZone),
+    'POST /api/snippet': (body) => actions.setSnippet({ name: body.name, text: body.text }),
     'POST /api/rename': (body) => actions.renameInbox(body.label, body.newLabel),
     'POST /api/remove': (body) => actions.removeInbox(body.label),
   };
