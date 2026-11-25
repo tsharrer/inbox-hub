@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig, saveConfig } from './config.mjs';
 import { UPDATES } from './branding.mjs';
 import { VERSION } from './version.mjs';
@@ -84,7 +84,7 @@ export async function fetchCloudUpdate({ fetchImpl, into, previous, force = fals
   const strip = files.every((f) => f.name.startsWith('inbox-hub-selfhost/')) ? 'inbox-hub-selfhost/'.length : 0;
   for (const { name, data } of files) {
     const path = join(target, name.slice(strip));
-    if (!path.startsWith(target)) throw new Error(`Unsafe path in update: ${name}`);
+    if (!path.startsWith(target + sep)) throw new Error(`Unsafe path in update: ${name}`);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
   }

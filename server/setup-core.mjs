@@ -30,11 +30,19 @@ export function guessPreset(email) {
   return null;
 }
 
+// How to open a link or file in the default app on each platform. Windows uses
+// rundll32's FileProtocolHandler, not `cmd /c start`, so cmd never parses the address
+// (an "&" would cut it off) and paths with spaces, like C:\Users\Jane Doe\Downloads, work.
+export function browserCommand(target, platform = process.platform) {
+  if (platform === 'darwin') return { command: 'open', args: [target] };
+  if (platform === 'win32') return { command: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', target] };
+  return { command: 'xdg-open', args: [target] };
+}
+
 export function openBrowser(url) {
-  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '""', url] : [url];
+  const { command, args } = browserCommand(url);
   try {
-    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
     child.on('error', () => {});
     child.unref();
   } catch { /* the caller also shows the link */ }

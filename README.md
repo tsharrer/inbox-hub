@@ -4,7 +4,7 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 
 - **Works with:** Gmail and Google Workspace (Google sign-in or app password), Outlook.com, Hotmail and Microsoft 365 (Microsoft sign-in), and any IMAP mailbox: iCloud, Yahoo, Fastmail, Zoho, GoDaddy, cPanel and most web hosts.
 - **One Claude plan** reads every inbox you connect. Each person who installs Inbox Hub connects their own inboxes on their own computer.
-- **Private by design:** sign-ins stay in a file on your computer (`~/.config/inbox-hub/accounts.json`, readable only by you). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
+- **Private by design:** sign-ins stay in a file on your computer, readable only by you (`~/.config/inbox-hub/accounts.json` on Mac and Linux, `%APPDATA%\inbox-hub\accounts.json` on Windows; `inbox-hub where` prints it). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
 - **No extra installs:** only Node.js 18 or newer. No npm packages.
 
 ## Your email chief of staff
@@ -18,9 +18,19 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 
 Nothing runs in the background and nothing is sent without your approval.
 
-## Use it on your phone too (optional)
+## Where it works
 
-By default Inbox Hub runs on your computer and works in the Claude desktop app. To use your inboxes in Claude on the web and on your phone, with your computer off, run **Inbox Hub Cloud**: self-host it free on your own Cloudflare account, or have your provider host it for you. See [cloud/README.md](cloud/README.md).
+| Where you use Claude | This computer only (the installer) | Inbox Hub Cloud (hosted for you, or self-hosted) |
+| --- | --- | --- |
+| Claude desktop app on Mac | Yes | Yes |
+| Claude desktop app on Windows | Yes | Yes |
+| Claude Code (Mac, Windows, Linux) | Yes, as a plugin | Yes |
+| Claude on the web (claude.ai) | No | Yes |
+| Claude app on iPhone or iPad | No | Yes |
+| Claude app on Android | No | Yes |
+| With your computer off | No | Yes |
+
+The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude desktop app (and Claude Code) on that computer can use it. Phones and the web can't run it: to use your inboxes there, run **Inbox Hub Cloud**, self-hosted free on your own Cloudflare account or hosted by your provider. You add it once at [claude.ai → Settings → Connectors](https://claude.ai/settings/connectors) and it then shows up in Claude on the web, desktop, iPhone, iPad and Android. See [cloud/README.md](cloud/README.md).
 
 ## Tools Claude gets
 
@@ -57,7 +67,7 @@ It also has `open_inbox_setup`, which opens the setup page. In Claude Code it ad
 
 Then restart Claude Code. If you made your own copy from the template, use your copy's name instead.
 
-Either way, Node.js 18 or newer must be installed (the desktop app includes its own).
+For the desktop app nothing else is needed: Claude includes its own Node.js, on Mac and Windows alike. Claude Code and the terminal commands need Node.js 18 or newer from <https://nodejs.org>.
 
 ## Connect inboxes
 
@@ -65,7 +75,7 @@ Tell Claude **"open Inbox Hub setup"**. A page opens in your browser with step-b
 
 ![Setup page](docs/setup-page.png)
 
-Prefer a terminal? Run `node bin/inbox-hub.mjs` to open the same page, or use the commands below (`inbox-hub help` lists them all).
+Prefer a terminal? Run `node bin/inbox-hub.mjs` to open the same page, or use the commands below (`inbox-hub help` lists them all). They are the same on Mac (Terminal), Windows (PowerShell or Command Prompt) and Linux.
 
 Give every inbox a short label you will say out loud, like the business name.
 

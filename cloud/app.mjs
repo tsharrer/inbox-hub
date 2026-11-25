@@ -69,7 +69,7 @@ function setupPage({ problem, done, connectorUrl, hasPassphrase }) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inbox Hub Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>You're set up</h1><p class="ok">${esc(done)}</p>
 <p>Now connect Claude: open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Claude → Settings → Connectors</a>, click <b>Add custom connector</b>, name it <b>Inbox Hub</b>, paste this address, click <b>Connect</b> and type your passphrase:</p>
-<p><code>${esc(connectorUrl)}</code></p><p>It then works in Claude on the web, the desktop app and your phone.</p></div></main></body></html>`;
+<p><code>${esc(connectorUrl)}</code></p><p>It then works in Claude on the web, the desktop app on Mac and Windows, and the Claude app on iPhone, iPad and Android.</p></div></main></body></html>`;
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inbox Hub Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>Inbox Hub Cloud setup</h1>

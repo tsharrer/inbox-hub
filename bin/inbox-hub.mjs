@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { configPath, findAccount, loadConfig, publicAccount } from '../server/config.mjs';
 import {
   IMAP_PRESETS, connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
@@ -68,6 +69,12 @@ function parseArgs(argv) {
   return { positional, flags };
 }
 
+// Windows terminals (cmd, PowerShell) don't expand "~" in arguments, so do it here.
+export function expandHome(path) {
+  if (typeof path !== 'string') return path;
+  return /^~(?=$|[\\/])/.test(path) ? join(homedir(), path.slice(1)) : path;
+}
+
 function ask(question, { hidden = false } = {}) {
   if (!hidden || !stdin.isTTY) {
     const rl = createInterface({ input: stdin, output: stdout });
@@ -115,7 +122,7 @@ export async function main(argv = process.argv.slice(2)) {
       return undefined;
     }
     case 'add-gmail': {
-      if (flags['client-file']) saveGoogleClient(readFileSync(flags['client-file'], 'utf8'));
+      if (flags['client-file']) saveGoogleClient(readFileSync(expandHome(flags['client-file']), 'utf8'));
       if (flags['client-id']) saveGoogleClient({ client_id: flags['client-id'], client_secret: flags['client-secret'] });
       const label = flags.label || await ask('Label for this inbox (e.g. "My Shop"): ');
       return connected(await connectGmail({ label, email: flags.email, displayName: flags['display-name'], onUrl: showUrl(`Google sign-in for "${label}"`) }));
@@ -213,14 +220,14 @@ export async function main(argv = process.argv.slice(2)) {
         stdout.write(`Downloaded Inbox Hub ${r.version} to ${r.saved_to}\n${changes(r)}\nClaude is opening it: click Install. Your inboxes and settings stay as they are. If nothing opens, double-click that file.\n`);
         return undefined;
       }
-      const previous = typeof flags.from === 'string' ? flags.from : (existsSync(join('cloud', 'wrangler.jsonc')) ? '.' : undefined);
-      const r = await updates.fetchCloudUpdate({ into: typeof flags.into === 'string' ? flags.into : undefined, previous, force: Boolean(flags.force) });
+      const previous = typeof flags.from === 'string' ? expandHome(flags.from) : (existsSync(join('cloud', 'wrangler.jsonc')) ? '.' : undefined);
+      const r = await updates.fetchCloudUpdate({ into: typeof flags.into === 'string' ? expandHome(flags.into) : undefined, previous, force: Boolean(flags.force) });
       if (r.up_to_date) { stdout.write(`Your cloud copy is on the newest version (${r.version}).\n`); return undefined; }
       stdout.write(`Inbox Hub ${r.version} is in ${r.folder}\n${changes(r)}\n`);
       stdout.write(r.kept_settings_from ? `Kept your Cloudflare settings from ${r.kept_settings_from}.\n` : 'Using the default Cloudflare settings (no existing copy found; pass --from <folder> to keep yours).\n');
       const deploy = ['npx', 'wrangler', 'deploy', '--config', 'cloud/wrangler.jsonc'];
       const go = flags.yes || (await ask('Redeploy it to your Cloudflare account now? Your secrets stay as they are. [y/N] ')).toLowerCase().startsWith('y');
-      if (!go) { stdout.write(`When you're ready: cd "${r.folder}" && ${deploy.join(' ')}\n`); return undefined; }
+      if (!go) { stdout.write(`When you're ready, run these two lines (Mac, Windows or Linux):\n  cd "${r.folder}"\n  ${deploy.join(' ')}\n`); return undefined; }
       const code = await new Promise((done) => {
         const child = spawn(deploy[0], deploy.slice(1), { cwd: r.folder, stdio: 'inherit', shell: process.platform === 'win32' });
         child.on('error', () => done(1));
