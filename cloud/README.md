@@ -15,7 +15,7 @@ There are two ways to run it:
 
 ## Self-host on your own Cloudflare account
 
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 18+, and this folder: your copy of the Inbox Hub repo, or the downloaded source.
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 18+ from <https://nodejs.org>, and this folder: your copy of the Inbox Hub repo, or the downloaded source. Any computer works for this one-time setup: Mac (Terminal), Windows (PowerShell or Command Prompt) or Linux. The commands below are the same on all of them.
 
 1. On the desktop setup page, under **Where Inbox Hub runs**, pick **Hosted for you** or **Self-host** and click **Create and copy**. Keep it on your clipboard and paste it only in step 4.
 2. In a terminal, from the repo folder: `npx wrangler login` (approve in the browser).
@@ -23,8 +23,10 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 
 4. Set three secrets. Each command asks you to paste a value:
    - `npx wrangler secret put INBOX_HUB_ACCOUNTS --config cloud/wrangler.jsonc`: paste the value from step 1.
    - `npx wrangler secret put OWNER_PASSPHRASE --config cloud/wrangler.jsonc`: a passphrase of 16+ characters. Save it in your password manager.
-   - `npx wrangler secret put SIGNING_KEY --config cloud/wrangler.jsonc`: 48+ random characters, for example the output of `openssl rand -base64 48`.
-5. In Claude, open [Settings → Connectors](https://claude.ai/settings/connectors), click **Add custom connector**, name it **Inbox Hub**, paste `https://inbox-hub.<you>.workers.dev/mcp`, click **Connect**, and type your passphrase.
+   - `npx wrangler secret put SIGNING_KEY --config cloud/wrangler.jsonc`: 48+ random characters, for example the output of `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"` (works the same in Mac Terminal, Windows PowerShell or Command Prompt, and Linux).
+5. In Claude, open [Settings → Connectors](https://claude.ai/settings/connectors), click **Add custom connector**, name it **Inbox Hub**, paste `https://inbox-hub.<you>.workers.dev/mcp`, click **Connect**, and type your passphrase. Do this once in a web browser (on a phone, open that link in Safari or Chrome). The connector then shows up in Claude on the web, the desktop app on Mac and Windows, and the Claude app on iPhone, iPad and Android: if it isn't on in a chat, turn it on from that chat's tools menu.
+
+To update to a new version later, run `node bin/inbox-hub.mjs update --cloud` from this folder (with your license key saved: `node bin/inbox-hub.mjs license IHUB-...`). It downloads the new version into a new folder, keeps your `cloud/wrangler.jsonc`, and redeploys after you say yes. Your secrets stay in Cloudflare. To have Claude tell you about new versions, also set `npx wrangler secret put INBOX_HUB_LICENSE --config cloud/wrangler.jsonc` (or include the key in your desktop copy before **Create and copy**).
 
 To change inboxes later, change them on the desktop setup page, copy again, and repeat the `INBOX_HUB_ACCOUNTS` command.
 
@@ -35,7 +37,7 @@ Run one Worker per customer so nobody shares a server. The customer uploads thei
 1. Copy `cloud/wrangler.jsonc` and change `name` to something like `inbox-hub-<customer>`.
 2. `npx wrangler kv namespace create INBOX_STORE`, then uncomment `kv_namespaces` and paste the id.
 3. `npx wrangler deploy --config <that file>`
-4. Secrets: `SIGNING_KEY` (48+ random characters) and `SETUP_CODE` (a long random code, e.g. `openssl rand -hex 16`). Don't set `INBOX_HUB_ACCOUNTS` or `OWNER_PASSPHRASE`.
+4. Secrets: `SIGNING_KEY` (48+ random characters) and `SETUP_CODE` (a long random code, e.g. `node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"`). Don't set `INBOX_HUB_ACCOUNTS` or `OWNER_PASSPHRASE`.
 5. Send the customer the address `https://<name>.<you>.workers.dev/setup` and the setup code, through different channels if you can. On that page they paste their inboxes, choose a passphrase, and get their connector address. The setup code stops working once they've finished. After that, only their passphrase can update their inboxes.
 
 Inbox sign-ins are stored encrypted (AES-GCM, with a key derived from `SIGNING_KEY`). The passphrase is stored only as a salted PBKDF2 hash. Be honest with customers: the host holds both the encrypted data and the key.

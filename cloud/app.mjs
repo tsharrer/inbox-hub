@@ -69,7 +69,7 @@ function setupPage({ problem, done, connectorUrl, hasPassphrase }) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inbox Hub Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>You're set up</h1><p class="ok">${esc(done)}</p>
 <p>Now connect Claude: open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Claude → Settings → Connectors</a>, click <b>Add custom connector</b>, name it <b>Inbox Hub</b>, paste this address, click <b>Connect</b> and type your passphrase:</p>
-<p><code>${esc(connectorUrl)}</code></p><p>It then works in Claude on the web, the desktop app and your phone.</p></div></main></body></html>`;
+<p><code>${esc(connectorUrl)}</code></p><p>It then works in Claude on the web, the desktop app on Mac and Windows, and the Claude app on iPhone, iPad and Android.</p></div></main></body></html>`;
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inbox Hub Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>Inbox Hub Cloud setup</h1>
@@ -94,7 +94,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
     globalThis.process ??= { env: {} };
     process.env.INBOX_HUB_ACCOUNTS = accounts ?? '';
     process.env.INBOX_HUB_HOME = '/nonexistent/inbox-hub-cloud';
-    const tools = createTools({ connect, fetchImpl, now, env: { INBOX_HUB_DISABLE_SEND: env.INBOX_HUB_DISABLE_SEND, INBOX_HUB_TIME_ZONE: env.INBOX_HUB_TIME_ZONE }, openSetup: false })
+    const tools = createTools({ connect, fetchImpl, now, env: { INBOX_HUB_DISABLE_SEND: env.INBOX_HUB_DISABLE_SEND, INBOX_HUB_TIME_ZONE: env.INBOX_HUB_TIME_ZONE, INBOX_HUB_LICENSE: env.INBOX_HUB_LICENSE }, openSetup: false, install: env.INBOX_STORE ? 'hosted' : 'cloud' })
       .filter((t) => !LOCAL_ONLY.has(t.name));
     const listInboxes = tools.find((t) => t.name === 'list_inboxes');
     const original = listInboxes.handler;

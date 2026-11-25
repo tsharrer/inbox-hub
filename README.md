@@ -4,7 +4,7 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 
 - **Works with:** Gmail and Google Workspace (Google sign-in or app password), Outlook.com, Hotmail and Microsoft 365 (Microsoft sign-in), and any IMAP mailbox: iCloud, Yahoo, Fastmail, Zoho, GoDaddy, cPanel and most web hosts.
 - **One Claude plan** reads every inbox you connect. Each person who installs Inbox Hub connects their own inboxes on their own computer.
-- **Private by design:** sign-ins stay in a file on your computer (`~/.config/inbox-hub/accounts.json`, readable only by you). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
+- **Private by design:** sign-ins stay in a file on your computer, readable only by you (`~/.config/inbox-hub/accounts.json` on Mac and Linux, `%APPDATA%\inbox-hub\accounts.json` on Windows; `inbox-hub where` prints it). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
 - **No extra installs:** only Node.js 18 or newer. No npm packages.
 
 ## Your email chief of staff
@@ -18,9 +18,19 @@ Connect several email inboxes, and their calendars, to Claude at once. Ask "what
 
 Nothing runs in the background and nothing is sent without your approval.
 
-## Use it on your phone too (optional)
+## Where it works
 
-By default Inbox Hub runs on your computer and works in the Claude desktop app. To use your inboxes in Claude on the web and on your phone, with your computer off, run **Inbox Hub Cloud**: self-host it free on your own Cloudflare account, or have your provider host it for you. See [cloud/README.md](cloud/README.md).
+| Where you use Claude | This computer only (the installer) | Inbox Hub Cloud (hosted for you, or self-hosted) |
+| --- | --- | --- |
+| Claude desktop app on Mac | Yes | Yes |
+| Claude desktop app on Windows | Yes | Yes |
+| Claude Code (Mac, Windows, Linux) | Yes, as a plugin | Yes |
+| Claude on the web (claude.ai) | No | Yes |
+| Claude app on iPhone or iPad | No | Yes |
+| Claude app on Android | No | Yes |
+| With your computer off | No | Yes |
+
+The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude desktop app (and Claude Code) on that computer can use it. Phones and the web can't run it: to use your inboxes there, run **Inbox Hub Cloud**, self-hosted free on your own Cloudflare account or hosted by your provider. You add it once at [claude.ai → Settings → Connectors](https://claude.ai/settings/connectors) and it then shows up in Claude on the web, desktop, iPhone, iPad and Android. See [cloud/README.md](cloud/README.md).
 
 ## Tools Claude gets
 
@@ -57,7 +67,7 @@ It also has `open_inbox_setup`, which opens the setup page. In Claude Code it ad
 
 Then restart Claude Code. If you made your own copy from the template, use your copy's name instead.
 
-Either way, Node.js 18 or newer must be installed (the desktop app includes its own).
+For the desktop app nothing else is needed: Claude includes its own Node.js, on Mac and Windows alike. Claude Code and the terminal commands need Node.js 18 or newer from <https://nodejs.org>.
 
 ## Connect inboxes
 
@@ -65,7 +75,7 @@ Tell Claude **"open Inbox Hub setup"**. A page opens in your browser with step-b
 
 ![Setup page](docs/setup-page.png)
 
-Prefer a terminal? Run `node bin/inbox-hub.mjs` to open the same page, or use the commands below (`inbox-hub help` lists them all).
+Prefer a terminal? Run `node bin/inbox-hub.mjs` to open the same page, or use the commands below (`inbox-hub help` lists them all). They are the same on Mac (Terminal), Windows (PowerShell or Command Prompt) and Linux.
 
 Give every inbox a short label you will say out loud, like the business name.
 
@@ -142,6 +152,14 @@ Email content is treated as untrusted data: the server and briefing skill tell C
 
 A scheduled Claude task in the cloud has no access to your computer's config file. Run `inbox-hub export` (or `inbox-hub export "My Shop"` for a subset) and store the printed value as a secret environment variable named `INBOX_HUB_ACCOUNTS` in that environment. It contains your inbox credentials: never paste it into a chat, document or repository.
 
+## Updates
+
+Add the license key from your receipt on the setup page (under **Updates**) or with `inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX`. Inbox Hub then checks for a new version when Claude starts it (at most twice a day) and shows **Update** at the top of the setup page; Claude also mentions it. Clicking **Update** downloads the new installer, checks it, and opens it so Claude shows its own **Install** button. Your inboxes and settings stay where they are. From a terminal: `inbox-hub update`.
+
+Update checks send only your license key, the version number and whether this is the desktop or cloud copy. Nothing from your inboxes is ever sent.
+
+**Inbox Hub Cloud on your own Cloudflare:** from the folder you deployed from, run `inbox-hub update --cloud` (or `node bin/inbox-hub.mjs update --cloud`). It downloads the new version into a new folder, keeps your `cloud/wrangler.jsonc`, and redeploys with `wrangler` after you say yes. Your Cloudflare secrets stay as they are. If someone hosts Inbox Hub Cloud for you, they update it.
+
 ## Get your own copy
 
 This repository is a GitHub template. Click **Use this template → Create a new repository** to get your own private copy under your own GitHub account. Your copy is yours: you won't see anyone else's changes, and nobody else sees yours. Your email sign-ins are never stored in any repository.
@@ -150,13 +168,14 @@ To publish an installer from your copy, push a version tag like `v0.1.0`. The Re
 
 ## For distributors
 
-Inbox Hub has no hardcoded accounts; everything lives in each user's own config. To spare customers the Google Cloud or Microsoft setup, register one app under your company and ship its IDs as `INBOX_HUB_GOOGLE_CLIENT_ID` / `INBOX_HUB_GOOGLE_CLIENT_SECRET` and `INBOX_HUB_MICROSOFT_CLIENT_ID`. Note that a public Google app using Gmail read scopes requires Google's verification and an annual third-party security assessment before strangers can use it without warnings; a Microsoft multi-tenant app should complete publisher verification. Until then, use app passwords or each customer's own app.
+Inbox Hub has no hardcoded accounts; everything lives in each user's own config. `server/branding.mjs` sets who offers hosting (`HOSTED_BY`) and where update checks go (`UPDATES`); set both to `null` in copies you give away and Inbox Hub never contacts anyone but the user's own email and calendar providers. `node scripts/package-selfhost.mjs --white-label` builds such an unbranded self-host package and refuses while any file still names the seller. To spare customers the Google Cloud or Microsoft setup, register one app under your company and ship its IDs as `INBOX_HUB_GOOGLE_CLIENT_ID` / `INBOX_HUB_GOOGLE_CLIENT_SECRET` and `INBOX_HUB_MICROSOFT_CLIENT_ID`. Note that a public Google app using Gmail read scopes requires Google's verification and an annual third-party security assessment before strangers can use it without warnings; a Microsoft multi-tenant app should complete publisher verification. Until then, use app passwords or each customer's own app.
 
 ## Development
 
 ```
 npm test        # 29 tests: MIME, query translation, Gmail, Graph, IMAP/SMTP against local mock servers, safety rules, setup page, calendars (ICS, recurrence, CalDAV discovery), MCP stdio
 npm run bundle  # build dist/inbox-hub.mcpb for the Claude desktop app
+npm run package:selfhost  # build dist/inbox-hub-selfhost.zip (what `inbox-hub update --cloud` installs)
 ```
 
 Layout: `server/` (MCP server, providers, setup page), `bin/inbox-hub.mjs` (setup tool), `skills/` and `commands/` (Claude Code plugin parts), `.claude-plugin/` (manifest, marketplace, icon).
