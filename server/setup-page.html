@@ -149,6 +149,7 @@
     <div class="panel" id="panel-google" hidden>
       <div id="google-signin" hidden>
         <h3>Sign in with Google</h3>
+        <p class="sub" style="font-size:14px;margin:-4px 0 10px">Connects email, calendar and Google Drive. Already connected with an app password? Sign in here with the same name to switch it over.</p>
         <form id="form-google-oauth">
           <div class="grid2">
             <div><label for="go-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="go-label" name="label" required placeholder="Personal"></div>
@@ -181,7 +182,7 @@
         <summary>Advanced: set up "Sign in with Google" on this computer</summary>
         <ol class="steps" style="margin-top:12px">
           <li>Go to <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project (any name).</li>
-          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> and the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> for it.</li>
+          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a>, the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> and the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> for it. Drive lets Claude find, read, create and organize files in that account's Drive and shared drives.</li>
           <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, choose <b>Internal</b> if every inbox is in your own Workspace. Otherwise choose <b>External</b>, add your addresses as test users, then click <b>Publish app</b>. If you skip publishing, sign-ins expire every 7 days.</li>
           <li>Under <b>Clients</b>, create a client of type <b>Desktop app</b> and download its JSON file.</li>
           <li>Choose that file here:</li>

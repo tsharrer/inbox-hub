@@ -517,7 +517,7 @@ describe('mcp server', () => {
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
       const list = await call(2, 'tools/list', {});
       assert.deepEqual(list.result.tools.map((t) => t.name),
-        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'calendar_events', 'triage_email', 'follow_ups', 'noise_report', 'set_vips', 'set_house_rules', 'save_snippet', 'draft_email', 'send_email']);
+        ['open_inbox_setup', 'list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'calendar_events', 'triage_email', 'follow_ups', 'noise_report', 'set_vips', 'set_house_rules', 'save_snippet', 'draft_email', 'send_email', 'drive_search', 'drive_shared_drives', 'drive_read_file', 'drive_create_file', 'drive_copy_file', 'drive_move_file']);
       const inboxes = await call(3, 'tools/call', { name: 'list_inboxes', arguments: {} });
       const payload = JSON.parse(inboxes.result.content[0].text);
       assert.equal(payload.inboxes.length, 2);
