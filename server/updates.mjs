@@ -12,7 +12,7 @@ export function normalizeLicenseKey(input) {
   if (!compact) return '';
   if (compact.length === 20) compact = `IHUB${compact}`;
   if (!/^IHUB[0-9A-Z]{20}$/.test(compact)) {
-    throw new Error('That doesn\'t look like an Inbox Hub license key. It looks like IHUB-XXXX-XXXX-XXXX-XXXX-XXXX and is on your receipt.');
+    throw new Error('That doesn\'t look like an Orbit license key. It looks like IHUB-XXXX-XXXX-XXXX-XXXX-XXXX and is on your receipt.');
   }
   return compact.match(/.{4}/g).join('-');
 }
@@ -69,7 +69,7 @@ export function createUpdateNotifier({ install = 'desktop', fetchImpl, updates =
       cache.set(id, cached);
     }
     const r = cached.result;
-    if (r.license_invalid) return { problem: 'The Inbox Hub license key was not accepted, so updates are off. The owner can fix it on the setup page.' };
+    if (r.license_invalid) return { problem: 'The Orbit license key was not accepted, so updates are off. The owner can fix it on the setup page.' };
     if (!r.update_available) return null;
     return {
       latest: r.latest,
@@ -77,8 +77,8 @@ export function createUpdateNotifier({ install = 'desktop', fetchImpl, updates =
       whats_new: (r.changes ?? []).flatMap((c) => c.notes ?? []),
       how_to_update: install === 'cloud'
         ? 'On the computer where this server was set up, run: inbox-hub update --cloud'
-        : 'Open the Inbox Hub setup page (open_inbox_setup) and click Update, or run: inbox-hub update',
-      tell_user: `Mention once, briefly, that Inbox Hub ${r.latest} is available.`,
+        : 'Open the Orbit setup page (open_inbox_setup) and click Update, or run: inbox-hub update',
+      tell_user: `Mention once, briefly, that Orbit ${r.latest} is available.`,
     };
   };
 }

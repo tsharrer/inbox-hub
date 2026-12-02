@@ -1,5 +1,5 @@
-// Who offers hosting for this copy of Inbox Hub (shown on the setup page under
-// "Where Inbox Hub runs"). Change this if you resell or give away Inbox Hub;
+// Who offers hosting for this copy of Orbit (shown on the setup page under
+// "Where Orbit runs"). Change this if you resell or give away Orbit;
 // set it to null to hide the hosted option.
 export const HOSTED_BY = {
   name: 'Better Monday',
@@ -8,7 +8,7 @@ export const HOSTED_BY = {
 
 // Where this copy checks for new versions with the buyer's license key. Only the key, the
 // version number and how it's installed (desktop or cloud) are sent; never anything about inboxes.
-// Set it to null in copies you give away or resell: then Inbox Hub never checks for updates and
+// Set it to null in copies you give away or resell: then Orbit never checks for updates and
 // never contacts anyone but the user's own email and calendar providers.
 export const UPDATES = {
   endpoint: 'https://bettermondayservices.com/api/inbox-hub/update',

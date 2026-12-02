@@ -1,10 +1,10 @@
-# Inbox Hub
+# Orbit
 
 Connect several email inboxes, and their calendars, to Claude at once. Ask "what came in overnight across all my businesses?" and get one answer, with every email labeled by the inbox it came from. Claude can search, read whole threads and write reply drafts in the right inbox. Sending is off until you turn it on for a specific inbox.
 
 - **Works with:** Gmail and Google Workspace (Google sign-in or app password), Outlook.com, Hotmail and Microsoft 365 (Microsoft sign-in), and any IMAP mailbox: iCloud, Yahoo, Fastmail, Zoho, GoDaddy, cPanel and most web hosts.
-- **One Claude plan** reads every inbox you connect. Each person who installs Inbox Hub connects their own inboxes on their own computer.
-- **Private by design:** sign-ins stay in a file on your computer, readable only by you (`~/.config/inbox-hub/accounts.json` on Mac and Linux, `%APPDATA%\inbox-hub\accounts.json` on Windows; `inbox-hub where` prints it). No Inbox Hub server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
+- **One Claude plan** reads every inbox you connect. Each person who installs Orbit connects their own inboxes on their own computer.
+- **Private by design:** sign-ins stay in a file on your computer, readable only by you (`~/.config/inbox-hub/accounts.json` on Mac and Linux, `%APPDATA%\inbox-hub\accounts.json` on Windows; `inbox-hub where` prints it). No Orbit server, no third-party relay; Claude talks to Google, Microsoft or your mail host directly.
 - **No extra installs:** only Node.js 18 or newer. No npm packages.
 
 ## Your email chief of staff
@@ -20,7 +20,7 @@ Nothing runs in the background and nothing is sent without your approval.
 
 ## Where it works
 
-| Where you use Claude | This computer only (the installer) | Inbox Hub Cloud (hosted for you, or self-hosted) |
+| Where you use Claude | This computer only (the installer) | Orbit Cloud (hosted for you, or self-hosted) |
 | --- | --- | --- |
 | Claude desktop app on Mac | Yes | Yes |
 | Claude desktop app on Windows | Yes | Yes |
@@ -33,9 +33,9 @@ Nothing runs in the background and nothing is sent without your approval.
 | Perplexity (web, desktop) | No | Yes |
 | Perplexity Mac app | Yes, as a local connector | Yes |
 
-The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude desktop app (and Claude Code) on that computer can use it. Phones and the web can't run it: to use your inboxes there, run **Inbox Hub Cloud**, self-hosted free on your own Cloudflare account or hosted by your provider. You add it once at [claude.ai → Settings → Connectors](https://claude.ai/settings/connectors) and it then shows up in Claude on the web, desktop, iPhone, iPad and Android. See [cloud/README.md](cloud/README.md).
+The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude desktop app (and Claude Code) on that computer can use it. Phones and the web can't run it: to use your inboxes there, run **Orbit Cloud**, self-hosted free on your own Cloudflare account or hosted by your provider. You add it once at [claude.ai → Settings → Connectors](https://claude.ai/settings/connectors) and it then shows up in Claude on the web, desktop, iPhone, iPad and Android. See [cloud/README.md](cloud/README.md).
 
-**ChatGPT and Perplexity** can use Inbox Hub too: add the same Inbox Hub Cloud address there, or run it locally in the Perplexity Mac app (`inbox-hub local-command` prints what to paste). Step by step: [CHATGPT-AND-PERPLEXITY.md](CHATGPT-AND-PERPLEXITY.md).
+**ChatGPT and Perplexity** can use Orbit too: add the same Orbit Cloud address there, or run it locally in the Perplexity Mac app (`inbox-hub local-command` prints what to paste). Step by step: [CHATGPT-AND-PERPLEXITY.md](CHATGPT-AND-PERPLEXITY.md).
 
 ## Tools Claude gets
 
@@ -86,7 +86,7 @@ For the desktop app nothing else is needed: Claude includes its own Node.js, on 
 
 ## Connect inboxes
 
-Tell Claude **"open Inbox Hub setup"**. A page opens in your browser with step-by-step instructions for each kind of email account. You type passwords there, on your own computer, never into the chat. On the same page you can check, rename and remove inboxes, and choose which ones Claude may send from.
+Tell Claude **"open Orbit setup"**. A page opens in your browser with step-by-step instructions for each kind of email account. You type passwords there, on your own computer, never into the chat. On the same page you can check, rename and remove inboxes, and choose which ones Claude may send from.
 
 ![Setup page](docs/setup-page.png)
 
@@ -122,7 +122,7 @@ One-time per computer, about 10 minutes:
 
    A browser opens; sign in to that inbox and allow access. Add more Google inboxes the same way, without `--client-file`.
 
-Scopes requested: read mail, compose/send, and read calendar (`gmail.readonly`, `gmail.compose`, `calendar.readonly`). Also enable the **Google Calendar API** in step 1. Inbox Hub never deletes, archives or changes labels.
+Scopes requested: read mail, compose/send, and read calendar (`gmail.readonly`, `gmail.compose`, `calendar.readonly`). Also enable the **Google Calendar API** in step 1. Orbit never deletes, archives or changes labels.
 
 ### Details: Microsoft sign-in (Outlook.com, Hotmail, Microsoft 365)
 
@@ -169,11 +169,11 @@ A scheduled Claude task in the cloud has no access to your computer's config fil
 
 ## Updates
 
-Add the license key from your receipt on the setup page (under **Updates**) or with `inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX`. Inbox Hub then checks for a new version when Claude starts it (at most twice a day) and shows **Update** at the top of the setup page; Claude also mentions it. Clicking **Update** downloads the new installer, checks it, and opens it so Claude shows its own **Install** button. Your inboxes and settings stay where they are. From a terminal: `inbox-hub update`.
+Add the license key from your receipt on the setup page (under **Updates**) or with `inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX`. Orbit then checks for a new version when Claude starts it (at most twice a day) and shows **Update** at the top of the setup page; Claude also mentions it. Clicking **Update** downloads the new installer, checks it, and opens it so Claude shows its own **Install** button. Your inboxes and settings stay where they are. From a terminal: `inbox-hub update`.
 
 Update checks send only your license key, the version number and whether this is the desktop or cloud copy. Nothing from your inboxes is ever sent.
 
-**Inbox Hub Cloud on your own Cloudflare:** from the folder you deployed from, run `inbox-hub update --cloud` (or `node bin/inbox-hub.mjs update --cloud`). It downloads the new version into a new folder, keeps your `cloud/wrangler.jsonc`, and redeploys with `wrangler` after you say yes. Your Cloudflare secrets stay as they are. If someone hosts Inbox Hub Cloud for you, they update it.
+**Orbit Cloud on your own Cloudflare:** from the folder you deployed from, run `inbox-hub update --cloud` (or `node bin/inbox-hub.mjs update --cloud`). It downloads the new version into a new folder, keeps your `cloud/wrangler.jsonc`, and redeploys with `wrangler` after you say yes. Your Cloudflare secrets stay as they are. If someone hosts Orbit Cloud for you, they update it.
 
 ## Get your own copy
 
@@ -183,7 +183,7 @@ To publish an installer from your copy, push a version tag like `v0.1.0`. The Re
 
 ## For distributors
 
-Inbox Hub has no hardcoded accounts; everything lives in each user's own config. `server/branding.mjs` sets who offers hosting (`HOSTED_BY`) and where update checks go (`UPDATES`); set both to `null` in copies you give away and Inbox Hub never contacts anyone but the user's own email and calendar providers. `node scripts/package-selfhost.mjs --white-label` builds such an unbranded self-host package and refuses while any file still names the seller. To spare customers the Google Cloud or Microsoft setup, register one app under your company and ship its IDs as `INBOX_HUB_GOOGLE_CLIENT_ID` / `INBOX_HUB_GOOGLE_CLIENT_SECRET` and `INBOX_HUB_MICROSOFT_CLIENT_ID`. Note that a public Google app using Gmail read scopes requires Google's verification and an annual third-party security assessment before strangers can use it without warnings; a Microsoft multi-tenant app should complete publisher verification. Until then, use app passwords or each customer's own app.
+Orbit has no hardcoded accounts; everything lives in each user's own config. `server/branding.mjs` sets who offers hosting (`HOSTED_BY`) and where update checks go (`UPDATES`); set both to `null` in copies you give away and Orbit never contacts anyone but the user's own email and calendar providers. `node scripts/package-selfhost.mjs --white-label` builds such an unbranded self-host package and refuses while any file still names the seller. To spare customers the Google Cloud or Microsoft setup, register one app under your company and ship its IDs as `INBOX_HUB_GOOGLE_CLIENT_ID` / `INBOX_HUB_GOOGLE_CLIENT_SECRET` and `INBOX_HUB_MICROSOFT_CLIENT_ID`. Note that a public Google app using Gmail read scopes requires Google's verification and an annual third-party security assessment before strangers can use it without warnings; a Microsoft multi-tenant app should complete publisher verification. Until then, use app passwords or each customer's own app.
 
 ## Development
 

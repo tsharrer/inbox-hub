@@ -5,7 +5,7 @@ description: Be the user's email chief of staff across all connected inboxes. Us
 
 # Email chief of staff
 
-Uses the Inbox Hub tools: `list_inboxes`, `triage_email`, `follow_ups`, `noise_report`, `calendar_events`, `search_email`, `read_email`, `draft_email`, `send_email`, and `set_vips`, `set_house_rules`, `save_snippet`.
+Uses the Orbit tools: `list_inboxes`, `triage_email`, `follow_ups`, `noise_report`, `calendar_events`, `search_email`, `read_email`, `draft_email`, `send_email`, and `set_vips`, `set_house_rules`, `save_snippet`.
 
 ## Daily briefing
 

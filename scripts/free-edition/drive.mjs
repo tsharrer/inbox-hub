@@ -1,5 +1,5 @@
 // Free edition: Google Drive, Docs, Sheets, Slides and Forms are in the full version only.
-const PAID = 'Google Drive and the other Google tools are in the full version of Inbox Hub.';
+const PAID = 'Google Drive and the other Google tools are in the full version of Orbit.';
 export const FOLDER = 'application/vnd.google-apps.folder';
 export const GOOGLE_TYPES = {};
 export const MAX_CREATE_CHARS = 0;

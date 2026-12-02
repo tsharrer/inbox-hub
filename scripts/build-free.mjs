@@ -14,8 +14,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const stubs = join(root, 'scripts', 'free-edition');
 
 // The listing name is permanent once published. Change it here before the first submission.
-export const FREE_NAME = 'inbox-hub-free';
-export const FREE_DISPLAY_NAME = 'Inbox Hub Free';
+export const FREE_NAME = 'orbit';
+export const FREE_DISPLAY_NAME = 'Orbit Free';
 
 const COPY = ['LICENSE', '.mcp.json', 'bin', 'server', 'commands', 'skills', '.claude-plugin/icon.png'];
 const REPLACE = {
@@ -51,7 +51,7 @@ export function buildFree(out = join(root, 'dist', 'free')) {
   writeFileSync(page, readFileSync(page, 'utf8').replace(/<!--full-->[\s\S]*?<!--\/full-->/g, ''));
 
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const description = 'Every email inbox in Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo and any IMAP. Search, triage, follow-ups and drafts in your voice, labeled by inbox. Sign-ins stay on your computer.';
+  const description = 'Everything in your orbit. Every email inbox in Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo and any IMAP. Search, triage, follow-ups and drafts in your voice, labeled by inbox. Sign-ins stay on your computer.';
   writeFileSync(join(out, 'package.json'), `${JSON.stringify({
     name: FREE_NAME, version: pkg.version, description, type: 'module', license: pkg.license, private: true,
     author: pkg.author, bin: pkg.bin, engines: pkg.engines,

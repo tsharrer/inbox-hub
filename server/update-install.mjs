@@ -1,5 +1,5 @@
 // Desktop side of updates: saving the license key, downloading a new installer and opening it
-// in Claude, and fetching a new self-host package for Inbox Hub Cloud. Claude desktop extensions
+// in Claude, and fetching a new self-host package for Orbit Cloud. Claude desktop extensions
 // can't replace themselves silently, so the user always clicks Install in Claude.
 
 import { createHash } from 'node:crypto';
@@ -33,7 +33,7 @@ export function updateStatus({ edition = EDITION } = {}) {
 
 // Saves (or with "" removes) the license key, then checks it right away so a typo shows at once.
 export async function setLicense(input, { fetchImpl, edition = EDITION } = {}) {
-  if (!UPDATES?.endpoint) throw new Error('This copy of Inbox Hub doesn\'t use license keys or check for updates.');
+  if (!UPDATES?.endpoint) throw new Error('This copy of Orbit doesn\'t use license keys or check for updates.');
   const key = normalizeLicenseKey(input);
   const config = loadConfig();
   if (key) config.license = key; else delete config.license;
@@ -68,7 +68,7 @@ function downloadsDir() {
 export async function installDesktopUpdate({ fetchImpl, folder = downloadsDir(), open, force = false, edition = EDITION } = {}) {
   if (edition === 'free') force = true;
   const key = licenseFrom(loadConfig(), process.env);
-  if (!key) throw new Error('Add your license key first. It\'s on your receipt and the page you downloaded Inbox Hub from.');
+  if (!key) throw new Error('Add your license key first. It\'s on your receipt and the page you downloaded Orbit from.');
   const check = await checkForUpdate({ licenseKey: key, install: 'desktop', includeDownload: force, fetchImpl });
   if (check.error) throw new Error(check.error);
   if (!check.update_available && !force) return { up_to_date: true, version: VERSION };
@@ -77,7 +77,7 @@ export async function installDesktopUpdate({ fetchImpl, folder = downloadsDir(),
   const file = join(folder, `inbox-hub-${check.latest}.mcpb`);
   writeFileSync(file, bytes);
   if (open) open(file);
-  return { saved_to: file, version: check.latest, changes: check.changes ?? [], ...(edition === 'free' ? { upgrade: true, next: 'Click Install in Claude, then turn off or remove the free Inbox Hub plugin so the tools are not listed twice, and start a new chat.' } : {}) };
+  return { saved_to: file, version: check.latest, changes: check.changes ?? [], ...(edition === 'free' ? { upgrade: true, next: 'Click Install in Claude, then turn off or remove the free Orbit plugin so the tools are not listed twice, and start a new chat.' } : {}) };
 }
 
 // Downloads the newest self-host package into a new folder, keeping your existing Cloudflare

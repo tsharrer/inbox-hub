@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds dist/inbox-hub-selfhost.zip: the files someone needs to run Inbox Hub Cloud on their own
+// Builds dist/inbox-hub-selfhost.zip: the files someone needs to run Orbit Cloud on their own
 // Cloudflare account (and the CLI, for `inbox-hub update --cloud`).
 //
 //   node scripts/package-selfhost.mjs                 branded copy (checks for updates with a license key)
@@ -17,7 +17,7 @@ const INCLUDE = ['LICENSE', 'README.md', 'CHATGPT-AND-PERPLEXITY.md', 'package.j
 const SELLER = /better\s*monday|bettermonday/i;
 
 export const UNBRANDED_BRANDING = `// No hosting provider and no update checks for this copy: the setup page offers this computer
-// and self-host, and Inbox Hub only ever contacts the user's own email and calendar providers.
+// and self-host, and Orbit only ever contacts the user's own email and calendar providers.
 export const HOSTED_BY = null;
 export const UPDATES = null;
 export const DRIVE_BRIDGE_TEMPLATE = null;

@@ -137,9 +137,9 @@ export function browserSignIn({ authUrl, host, path, params, onUrl, timeoutMs = 
       if (url.pathname !== path || !url.searchParams.has('state')) { res.writeHead(404).end(); return; }
       const code = url.searchParams.get('state') === state ? url.searchParams.get('code') : null;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(`<!doctype html><meta charset="utf-8"><title>Inbox Hub</title><body style="font-family:system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#16202E">${code
-        ? '<h2>Inbox connected.</h2><p>You can close this tab and go back to Inbox Hub.</p>'
-        : '<h2>Sign-in did not finish.</h2><p>Close this tab and try again in Inbox Hub.</p>'}</body>`);
+      res.end(`<!doctype html><meta charset="utf-8"><title>Orbit</title><body style="font-family:system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#16202E">${code
+        ? '<h2>Inbox connected.</h2><p>You can close this tab and go back to Orbit.</p>'
+        : '<h2>Sign-in did not finish.</h2><p>Close this tab and try again in Orbit.</p>'}</body>`);
       server.close();
       clearTimeout(timer);
       if (code) resolve({ code, redirectUri, verifier });

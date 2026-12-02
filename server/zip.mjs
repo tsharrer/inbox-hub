@@ -1,4 +1,4 @@
-// Just enough zip to pack and unpack Inbox Hub's own self-host package, with no dependencies.
+// Just enough zip to pack and unpack Orbit's own self-host package, with no dependencies.
 
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
