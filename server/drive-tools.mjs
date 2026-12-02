@@ -2,9 +2,17 @@
 // gmail), using the same sign-in, so files land in that account's own Drive or its shared
 // drives. Every result says which account it came from.
 
-const NOT_GOOGLE = (acct) => `"${acct.label}" is connected with an app password, which can't reach Google Drive. Reconnect it with "Sign in with Google" on the Inbox Hub setup page (same name) to use its Drive.`;
+import { DriveClient, bridgeFetch } from './providers/drive.mjs';
 
-export function driveTools({ loadConfig, requireAccounts, selectAccounts, findAccount, withProvider, multiAccountProp }) {
+const NOT_GOOGLE = (acct) => `"${acct.label}" has no Google Drive connected. On the Inbox Hub setup page, click "Add Google Drive" under that inbox (a small script in your own Google account, set up like an app password), or reconnect it with "Sign in with Google".`;
+
+// Drive comes from "Sign in with Google" (provider gmail) or from a Drive bridge the owner
+// deployed in their own Google account (account.driveBridge), whatever the mail connection.
+export const hasDrive = (acct) => acct.provider === 'gmail' || Boolean(acct.driveBridge?.url);
+
+const NO_DRIVE = 'No inbox has Google Drive connected yet. On the Inbox Hub setup page, click "Add Google Drive" under a Google inbox.';
+
+export function driveTools({ loadConfig, requireAccounts, selectAccounts, findAccount, withProvider, multiAccountProp, fetchImpl = globalThis.fetch }) {
   const driveAccountProp = {
     type: 'string',
     description: 'Which account\'s Drive: inbox label, id or email address from list_inboxes (only accounts with drive: true). Optional when just one account has Drive.',
@@ -15,19 +23,28 @@ export function driveTools({ loadConfig, requireAccounts, selectAccounts, findAc
     requireAccounts(config);
     if (account) {
       const acct = findAccount(config, account);
-      if (acct.provider !== 'gmail') throw new Error(NOT_GOOGLE(acct));
+      if (!hasDrive(acct)) throw new Error(NOT_GOOGLE(acct));
       return acct;
     }
-    const google = config.accounts.filter((a) => a.provider === 'gmail');
+    const google = config.accounts.filter(hasDrive);
     if (google.length === 1) return google[0];
-    if (!google.length) throw new Error('No account is connected with "Sign in with Google", so there is no Google Drive to use. Connect one on the Inbox Hub setup page.');
+    if (!google.length) throw new Error(NO_DRIVE);
     throw new Error(`Say which account's Drive to use: ${google.map((a) => a.label).join(', ')}.`);
+  }
+
+  // Never call fetch as a method (Cloudflare Workers throw "Illegal invocation").
+  const doFetch = (...args) => fetchImpl(...args);
+
+  function onDriveOf(acct, config, fn) {
+    // A bridge the owner added wins: it is how they chose to connect Drive.
+    if (acct.driveBridge?.url) return fn(new DriveClient({ fetch: bridgeFetch(acct.driveBridge, doFetch, acct.label), label: acct.label }));
+    return withProvider(acct, config, (provider) => fn(provider.drive()));
   }
 
   async function onDrive(account, fn) {
     const config = loadConfig();
     const acct = driveAccount(config, account);
-    const result = await withProvider(acct, config, (provider) => fn(provider.drive()));
+    const result = await onDriveOf(acct, config, fn);
     return { account: acct.label, account_email: acct.email, ...result };
   }
 
@@ -54,11 +71,11 @@ export function driveTools({ loadConfig, requireAccounts, selectAccounts, findAc
         const config = loadConfig();
         requireAccounts(config);
         const chosen = selectAccounts(config, account);
-        const google = chosen.filter((a) => a.provider === 'gmail');
-        const errors = chosen.filter((a) => a.provider !== 'gmail' && account && account !== 'all').map((a) => ({ account: a.label, error: NOT_GOOGLE(a) }));
-        if (!google.length && !errors.length) throw new Error('No account is connected with "Sign in with Google", so there is no Google Drive to search. Connect one on the Inbox Hub setup page.');
-        const settled = await Promise.allSettled(google.map((acct) => withProvider(acct, config, (provider) =>
-          provider.drive().search({ name, text, folderId, driveId, type, query, maxResults, includeTrashed }))));
+        const google = chosen.filter(hasDrive);
+        const errors = chosen.filter((a) => !hasDrive(a) && account && account !== 'all').map((a) => ({ account: a.label, error: NOT_GOOGLE(a) }));
+        if (!google.length && !errors.length) throw new Error(NO_DRIVE);
+        const settled = await Promise.allSettled(google.map((acct) => onDriveOf(acct, config, (drive) =>
+          drive.search({ name, text, folderId, driveId, type, query, maxResults, includeTrashed }))));
         const files = [];
         settled.forEach((result, i) => {
           const acct = google[i];

@@ -6,13 +6,17 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { configPath } from './config.mjs';
+import { DRIVE_BRIDGE_TEMPLATE } from './branding.mjs';
 import {
   connectGmail, connectImap, connectOutlook, openBrowser, removeInbox, renameInbox,
-  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
+  saveGoogleClient, saveMicrosoftClient, setAllowSend, setDriveBridge, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
 } from './setup-core.mjs';
 import { checkNow, installDesktopUpdate, setLicense, updateStatus } from './update-install.mjs';
 
 const SETUP_PAGE = readFileSync(new URL('./setup-page.html', import.meta.url), 'utf8');
+// The Drive bridge script the owner pastes into Apps Script (or copies from the template).
+const DRIVE_BRIDGE_CODE = readFileSync(new URL('../drive-bridge/DriveBridge.gs', import.meta.url), 'utf8');
+const DRIVE_BRIDGE_MANIFEST = readFileSync(new URL('../drive-bridge/appsscript.json', import.meta.url), 'utf8');
 
 const MAX_BODY = 256 * 1024;
 
@@ -21,7 +25,7 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
   const jobs = new Map();
   const actions = {
     connectGmail, connectImap, connectOutlook, removeInbox, renameInbox,
-    saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
+    saveGoogleClient, saveMicrosoftClient, setAllowSend, setDriveBridge, setDailyReport, setupStatus, testInboxes, exportInboxes, setVips, setRules, setSnippet, setTimeZone,
     updateStatus, setLicense, checkUpdate: checkNow, installUpdate: () => installDesktopUpdate({ open: openBrowser }), ...core,
   };
   let idleTimer;
@@ -67,6 +71,8 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
     },
     'POST /api/test': async (body) => ({ results: await actions.testInboxes(body.label || undefined) }),
     'POST /api/send': (body) => actions.setAllowSend(body.label, body.allow, body.onlyTo),
+    'POST /api/drive-bridge': (body) => actions.setDriveBridge(body.label, { url: body.url, key: body.key }),
+    'GET /api/drive-bridge/code': () => ({ code: DRIVE_BRIDGE_CODE, manifest: DRIVE_BRIDGE_MANIFEST, template: DRIVE_BRIDGE_TEMPLATE }),
     'POST /api/report': (body) => actions.setDailyReport({ sendTo: body.sendTo, from: body.from, showInChat: body.showInChat, lock: body.lock }),
     'POST /api/export': () => actions.exportInboxes(),
     'POST /api/vips': (body) => actions.setVips(body.vips ?? []),

@@ -490,6 +490,6 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
         return { account: acct.label, from: acct.email, status: 'sent', ...sent };
       },
     },
-    ...driveTools({ loadConfig, requireAccounts, selectAccounts, findAccount, withProvider, accountProp, multiAccountProp }),
+    ...driveTools({ loadConfig, requireAccounts, selectAccounts, findAccount, withProvider, accountProp, multiAccountProp, fetchImpl }),
   ];
 }

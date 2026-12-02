@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { findAccount, loadConfig, publicAccount, publicDailyReport, saveConfig, slugify } from './config.mjs';
 import { GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL } from './providers/gmail.mjs';
+import { DriveClient, bridgeFetch, checkBridge } from './providers/drive.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
 import { createTools } from './tools.mjs';
@@ -64,7 +65,7 @@ export function upsertAccount(config, account) {
     // Switching sign-in type (say app password -> Sign in with Google) drops the old
     // password and server settings but keeps the inbox's id and sending rules.
     const kept = previous.provider === account.provider ? previous : Object.fromEntries(
-      ['id', 'label', 'displayName', 'allowSend', 'sendOnlyTo'].filter((k) => k in previous).map((k) => [k, previous[k]]));
+      ['id', 'label', 'displayName', 'allowSend', 'sendOnlyTo', 'driveBridge'].filter((k) => k in previous).map((k) => [k, previous[k]]));
     config.accounts[existing] = { ...kept, ...account, id: previous.id, allowSend: previous.allowSend };
     return { status: 'updated', account: config.accounts[existing] };
   }
@@ -335,6 +336,34 @@ export function setDailyReport({ sendTo, from, showInChat = true, lock = true } 
 
 // One value holding every inbox sign-in (and the daily report setting), for a private
 // hosted copy or a scheduled run. It contains passwords: only paste it into a secret.
+// Google Drive through a Drive bridge (drive-bridge/DriveBridge.gs, deployed by the owner in
+// their own Google account). Checks it works before saving. Empty url removes it.
+export async function setDriveBridge(label, { url, key } = {}, { fetchImpl = globalThis.fetch } = {}) {
+  const config = loadConfig();
+  const account = findAccount(config, label);
+  if (!String(url ?? '').trim()) {
+    delete account.driveBridge;
+    saveConfig(config);
+    return { inbox: publicAccount(account), status: 'Drive bridge removed.' };
+  }
+  const bridge = checkBridge({ url, key });
+  const drive = new DriveClient({ fetch: bridgeFetch(bridge, (...args) => fetchImpl(...args), account.label), label: account.label });
+  const about = await drive.request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+  const driveEmail = about.user?.emailAddress ?? '';
+  const fresh = loadConfig();
+  const stored = findAccount(fresh, label);
+  stored.driveBridge = { ...bridge, ...(driveEmail ? { email: driveEmail } : {}) };
+  saveConfig(fresh);
+  const other = driveEmail && account.email && driveEmail.toLowerCase() !== account.email.toLowerCase();
+  return {
+    inbox: publicAccount(stored),
+    drive_email: driveEmail,
+    status: other
+      ? `Connected, but this is the Drive of ${driveEmail}, not ${account.email}. If that's wrong, make the copy while signed in to ${account.email}.`
+      : `Google Drive connected${driveEmail ? ` (${driveEmail})` : ''}.`,
+  };
+}
+
 export function exportInboxes() {
   const config = loadConfig();
   const value = { version: 1, oauthClients: config.oauthClients, accounts: config.accounts, ...(config.dailyReport ? { dailyReport: config.dailyReport } : {}), ...(config.vips?.length ? { vips: config.vips } : {}), ...(config.rules?.length ? { rules: config.rules } : {}), ...(config.snippets?.length ? { snippets: config.snippets } : {}), ...(config.timeZone ? { timeZone: config.timeZone } : {}), ...(config.license ? { license: config.license } : {}) };

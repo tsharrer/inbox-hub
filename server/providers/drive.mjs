@@ -39,7 +39,7 @@ export class DriveClient {
   async request(url, { method = 'GET', body, headers = {}, raw = false } = {}) {
     const response = await this.fetch(url, {
       method,
-      headers: { authorization: `Bearer ${await this.token()}`, ...headers },
+      headers: { ...(this.token ? { authorization: `Bearer ${await this.token()}` } : {}), ...headers },
       body,
     });
     if (!response.ok) {
@@ -174,6 +174,51 @@ export class DriveClient {
   }
 }
 
+// The Drive bridge: a small Apps Script web app the owner deploys in their own Google account
+// (drive-bridge/DriveBridge.gs). It calls the Drive API as them, so no Google sign-in app is
+// needed. This turns it into a fetch-like function DriveClient can use unchanged.
+export const BRIDGE_URL = /^https:\/\/script\.google\.com\/(a\/macros\/[^/?#]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+export function checkBridge({ url, key } = {}) {
+  const cleanUrl = String(url ?? '').trim();
+  const cleanKey = String(key ?? '').trim();
+  if (!BRIDGE_URL.test(cleanUrl)) throw new Error('That is not a Drive bridge address. Copy the Web app URL from Deploy > Manage deployments; it starts with https://script.google.com/macros/s/ and ends with /exec.');
+  if (!/^ihdb_[a-f0-9]{64}$/.test(cleanKey)) throw new Error('That is not a Drive bridge key. Run createInboxHubKey in the Apps Script project and copy the key it shows (it starts with ihdb_).');
+  return { url: cleanUrl, key: cleanKey };
+}
+
+export function bridgeFetch({ url, key }, fetchImpl, label) {
+  return async (target, { method = 'GET', headers = {}, body } = {}) => {
+    const contentType = headers['content-type'];
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key, method, url: target, ...(body != null ? { body, contentType } : {}) }),
+      });
+    } catch (error) {
+      throw new Error(`The Drive bridge for "${label}" could not be reached (${error.message}).`);
+    }
+    const text = await response.text();
+    let reply;
+    try { reply = JSON.parse(text); } catch {
+      throw new Error(`The Drive bridge for "${label}" did not answer. In Apps Script, check Deploy > Manage deployments: type Web app, Execute as Me, Who has access Anyone, and that you copied the URL ending in /exec.`);
+    }
+    if (reply.error === 'bad_key' || reply.error === 'no_key') throw new Error(`The Drive bridge for "${label}" refused the key. Run createInboxHubKey again and paste the new key on the setup page.`);
+    if (reply.error) throw new Error(`The Drive bridge for "${label}" refused that: ${reply.message || reply.error}`);
+    const status = Number(reply.status) || 502;
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: (name) => (/^content-type$/i.test(name) ? reply.contentType ?? '' : null) },
+      text: async () => reply.body ?? '',
+      json: async () => JSON.parse(reply.body ?? ''),
+    };
+  };
+}
+
 export function publicFile(f = {}) {
   return {
     id: f.id,
@@ -221,7 +266,7 @@ function driveError(status, data, label) {
     return new Error('The Google Drive API is turned off in your Google Cloud project. Turn it on at https://console.cloud.google.com/apis/library/drive.googleapis.com (same project as your Google sign-in app), wait a minute and try again.');
   }
   if (status === 401 || /insufficient|SCOPE_INSUFFICIENT/i.test(reasons) || /insufficient (authentication )?scopes?/i.test(message)) {
-    return new Error(`Google Drive access wasn't granted for "${label}". Reconnect it with "Sign in with Google" on the Inbox Hub setup page and allow Google Drive.`);
+    return new Error(`Google Drive access wasn't granted for "${label}". On the Inbox Hub setup page, add Google Drive to it (Drive bridge), or reconnect it with "Sign in with Google" and allow Google Drive.`);
   }
   if (status === 404) return new Error(`Drive file or folder not found in "${label}" (or this account can't see it).`);
   return new Error(`Google Drive ${status}: ${message}`);

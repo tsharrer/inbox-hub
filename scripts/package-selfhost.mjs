@@ -13,13 +13,14 @@ import { writeZip } from '../server/zip.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const whiteLabel = process.argv.includes('--white-label');
-const INCLUDE = ['LICENSE', 'README.md', 'package.json', 'bin', 'server', 'cloud'];
+const INCLUDE = ['LICENSE', 'README.md', 'package.json', 'bin', 'server', 'cloud', 'drive-bridge'];
 const SELLER = /better\s*monday|bettermonday/i;
 
 export const UNBRANDED_BRANDING = `// No hosting provider and no update checks for this copy: the setup page offers this computer
 // and self-host, and Inbox Hub only ever contacts the user's own email and calendar providers.
 export const HOSTED_BY = null;
 export const UPDATES = null;
+export const DRIVE_BRIDGE_TEMPLATE = null;
 `;
 
 function walk(path) {

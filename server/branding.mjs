@@ -15,3 +15,9 @@ export const UPDATES = {
   name: 'Better Monday',
   contact: 'hello@bettermondayservices.com',
 };
+
+// A "Make a copy" link to a Google Sheet that already holds the Drive bridge script
+// (drive-bridge/DriveBridge.gs), so buyers add Google Drive in a few clicks. Share the sheet as
+// "Anyone with the link: Viewer" and use its link with /edit replaced by /copy. null: the setup
+// page shows the paste-the-code steps instead.
+export const DRIVE_BRIDGE_TEMPLATE = null;
