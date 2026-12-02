@@ -15,8 +15,10 @@ import { checkNow, installDesktopUpdate, setLicense, updateStatus } from './upda
 
 const SETUP_PAGE = readFileSync(new URL('./setup-page.html', import.meta.url), 'utf8');
 // The Drive bridge script the owner pastes into Apps Script (or copies from the template).
-const DRIVE_BRIDGE_CODE = readFileSync(new URL('../drive-bridge/DriveBridge.gs', import.meta.url), 'utf8');
-const DRIVE_BRIDGE_MANIFEST = readFileSync(new URL('../drive-bridge/appsscript.json', import.meta.url), 'utf8');
+// The free edition ships without it (Drive is in the full version only).
+const optionalFile = (path) => { try { return readFileSync(new URL(path, import.meta.url), 'utf8'); } catch { return null; } };
+const DRIVE_BRIDGE_CODE = optionalFile('../drive-bridge/DriveBridge.gs');
+const DRIVE_BRIDGE_MANIFEST = optionalFile('../drive-bridge/appsscript.json');
 
 const MAX_BODY = 256 * 1024;
 
@@ -102,7 +104,7 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
 
     if (req.method === 'GET' && url.pathname === '/') {
       if (url.searchParams.get('t') !== token) {
-        send(403, '<!doctype html><meta charset="utf-8"><title>Inbox Hub</title><p style="font-family:system-ui;margin:3rem">This setup link has expired. Ask Claude to "open Inbox Hub setup" again.</p>', 'text/html; charset=utf-8');
+        send(403, '<!doctype html><meta charset="utf-8"><title>Orbit</title><p style="font-family:system-ui;margin:3rem">This setup link has expired. Ask Claude to "open Orbit setup" again.</p>', 'text/html; charset=utf-8');
         return;
       }
       send(200, SETUP_PAGE, 'text/html; charset=utf-8');

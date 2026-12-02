@@ -1,5 +1,5 @@
 // Desktop side of updates: saving the license key, downloading a new installer and opening it
-// in Claude, and fetching a new self-host package for Inbox Hub Cloud. Claude desktop extensions
+// in Claude, and fetching a new self-host package for Orbit Cloud. Claude desktop extensions
 // can't replace themselves silently, so the user always clicks Install in Claude.
 
 import { createHash } from 'node:crypto';
@@ -11,32 +11,40 @@ import { UPDATES } from './branding.mjs';
 import { VERSION } from './version.mjs';
 import { checkForUpdate, licenseFrom, maskLicenseKey, normalizeLicenseKey } from './updates.mjs';
 import { readZip } from './zip.mjs';
+import { EDITION } from './edition.mjs';
 
-export function updateStatus() {
+// In the free edition a valid license key means the full version is waiting, whatever its number.
+function withUpgrade(check, edition) {
+  if (edition !== 'free' || !check?.enabled || check.error || check.needs_license || check.license_invalid) return check;
+  return { ...check, upgrade_ready: true, update_available: true };
+}
+
+export function updateStatus({ edition = EDITION } = {}) {
   const config = loadConfig();
   const key = licenseFrom(config, process.env);
   return {
     enabled: Boolean(UPDATES?.endpoint),
     version: VERSION,
+    edition,
     license: maskLicenseKey(key),
     from: UPDATES?.endpoint ? { name: UPDATES.name, contact: UPDATES.contact } : null,
   };
 }
 
 // Saves (or with "" removes) the license key, then checks it right away so a typo shows at once.
-export async function setLicense(input, { fetchImpl } = {}) {
-  if (!UPDATES?.endpoint) throw new Error('This copy of Inbox Hub doesn\'t use license keys or check for updates.');
+export async function setLicense(input, { fetchImpl, edition = EDITION } = {}) {
+  if (!UPDATES?.endpoint) throw new Error('This copy of Orbit doesn\'t use license keys or check for updates.');
   const key = normalizeLicenseKey(input);
   const config = loadConfig();
   if (key) config.license = key; else delete config.license;
   saveConfig(config);
-  if (!key) return { ...updateStatus(), removed: true };
-  const check = await checkForUpdate({ licenseKey: key, fetchImpl });
-  return { ...updateStatus(), check };
+  if (!key) return { ...updateStatus({ edition }), removed: true };
+  const check = withUpgrade(await checkForUpdate({ licenseKey: key, fetchImpl }), edition);
+  return { ...updateStatus({ edition }), check };
 }
 
-export async function checkNow({ install = 'desktop', fetchImpl } = {}) {
-  return checkForUpdate({ licenseKey: licenseFrom(loadConfig(), process.env), install, fetchImpl });
+export async function checkNow({ install = 'desktop', fetchImpl, edition = EDITION } = {}) {
+  return withUpgrade(await checkForUpdate({ licenseKey: licenseFrom(loadConfig(), process.env), install, fetchImpl }), edition);
 }
 
 async function download(check, fetchImpl) {
@@ -56,9 +64,11 @@ function downloadsDir() {
 }
 
 // Downloads the newest installer and opens it, which shows Claude's own Install button.
-export async function installDesktopUpdate({ fetchImpl, folder = downloadsDir(), open, force = false } = {}) {
+// In the free edition this is the upgrade: it always downloads the full version.
+export async function installDesktopUpdate({ fetchImpl, folder = downloadsDir(), open, force = false, edition = EDITION } = {}) {
+  if (edition === 'free') force = true;
   const key = licenseFrom(loadConfig(), process.env);
-  if (!key) throw new Error('Add your license key first. It\'s on your receipt and the page you downloaded Inbox Hub from.');
+  if (!key) throw new Error('Add your license key first. It\'s on your receipt and the page you downloaded Orbit from.');
   const check = await checkForUpdate({ licenseKey: key, install: 'desktop', includeDownload: force, fetchImpl });
   if (check.error) throw new Error(check.error);
   if (!check.update_available && !force) return { up_to_date: true, version: VERSION };
@@ -67,7 +77,7 @@ export async function installDesktopUpdate({ fetchImpl, folder = downloadsDir(),
   const file = join(folder, `inbox-hub-${check.latest}.mcpb`);
   writeFileSync(file, bytes);
   if (open) open(file);
-  return { saved_to: file, version: check.latest, changes: check.changes ?? [] };
+  return { saved_to: file, version: check.latest, changes: check.changes ?? [], ...(edition === 'free' ? { upgrade: true, next: 'Click Install in Claude, then turn off or remove the free Orbit plugin so the tools are not listed twice, and start a new chat.' } : {}) };
 }
 
 // Downloads the newest self-host package into a new folder, keeping your existing Cloudflare

@@ -8,6 +8,9 @@ const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,parents,driveId,trashed,owners(emailAddress),lastModifyingUser(emailAddress)';
 
+// Sign in with Google asks for this so Claude can find, read, create, copy and move files, including shared drives.
+export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive'];
+
 export const FOLDER = 'application/vnd.google-apps.folder';
 export const GOOGLE_TYPES = {
   document: 'application/vnd.google-apps.document',
@@ -309,8 +312,15 @@ function driveError(status, data, label) {
     return new Error('The Google Drive API is turned off in your Google Cloud project. Turn it on at https://console.cloud.google.com/apis/library/drive.googleapis.com (same project as your Google sign-in app), wait a minute and try again.');
   }
   if (status === 401 || /insufficient|SCOPE_INSUFFICIENT/i.test(reasons) || /insufficient (authentication )?scopes?/i.test(message)) {
-    return new Error(`Google Drive access wasn't granted for "${label}". On the Inbox Hub setup page, add Google Drive to it (Drive bridge), or reconnect it with "Sign in with Google" and allow Google Drive.`);
+    return new Error(`Google Drive access wasn't granted for "${label}". On the Orbit setup page, add Google Drive to it (Drive bridge), or reconnect it with "Sign in with Google" and allow Google Drive.`);
   }
   if (status === 404) return new Error(`Drive file or folder not found in "${label}" (or this account can't see it).`);
   return new Error(`Google Drive ${status}: ${message}`);
+}
+
+// Whose Drive a bridge opens (the bridge may run under a different Google account than the inbox).
+export async function bridgeOwner(bridge, fetchImpl, label) {
+  const drive = new DriveClient({ fetch: bridgeFetch(bridge, fetchImpl, label), label });
+  const about = await drive.request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+  return about.user?.emailAddress ?? '';
 }

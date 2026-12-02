@@ -1,4 +1,4 @@
-# Inbox Hub
+# Orbit
 
 Claude plugin / MCP server that connects several email inboxes at once. Sold or given away
 by Better Monday Services; each buyer runs it on their own computer with their own inboxes.
@@ -12,6 +12,10 @@ by Better Monday Services; each buyer runs it on their own computer with their o
   self-host package), `server/zip.mjs`, `scripts/package-selfhost.mjs`. The endpoint is `UPDATES` in
   `server/branding.mjs`; white-label copies set `HOSTED_BY` and `UPDATES` to null and must never phone home.
 - `manifest.json`: Claude desktop bundle (.mcpb). `.claude-plugin/`: Claude Code plugin and marketplace.
+- Free edition: `npm run build:free` writes `dist/free/`, the public email-only plugin for Claude's directory.
+  Paid tools are gated by the allowlist in `server/plan.mjs` (new tools are paid by default) and the build swaps
+  Drive/calendar code for `scripts/free-edition/` stubs. Never publish this repo; publish only `dist/free/`.
+  In the free edition a valid license key turns Update into Upgrade (downloads the full .mcpb).
 - No npm dependencies. Keep it that way: buyers install with no build step. Node 18+.
 
 Rules:

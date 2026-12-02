@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Inbox Hub setup. With no arguments it opens the setup page in the browser;
+// Orbit setup. With no arguments it opens the setup page in the browser;
 // the commands below are for people who prefer a terminal.
 
 import { readFileSync, realpathSync } from 'node:fs';
@@ -16,7 +16,7 @@ import {
   saveGoogleClient, saveMicrosoftClient, setAllowSend, setDailyReport, setTimeZone, setVips, testInboxes,
 } from '../server/setup-core.mjs';
 
-const HELP = `Inbox Hub: connect several email inboxes to Claude.
+const HELP = `Orbit: connect several email inboxes to Claude.
 
   inbox-hub                Open the setup page in your browser (easiest).
 
@@ -44,7 +44,7 @@ Terminal commands:
   remove <label>           Disconnect an inbox and forget its credentials.
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
   where                    Print the config file path.
-  local-command [--json]   Print the command that starts Inbox Hub on this computer, to paste
+  local-command [--json]   Print the command that starts Orbit on this computer, to paste
                            into another AI app's local connector (for example the Perplexity
                            Mac app). --json prints a command/args block instead.
 
@@ -53,7 +53,7 @@ Updates (needs your license key, from your receipt):
   update                   Check for a new version; download it and open it in Claude to install.
   update --check           Only check.
   update --cloud [--from <folder>] [--into <folder>] [--yes]
-                           Inbox Hub Cloud on your own Cloudflare: download the new version into a
+                           Orbit Cloud on your own Cloudflare: download the new version into a
                            new folder, keep your settings from --from (default: this folder), and
                            redeploy with wrangler. Your secrets stay in Cloudflare.
 
@@ -105,7 +105,7 @@ function ask(question, { hidden = false } = {}) {
   });
 }
 
-// The command another app runs to start this copy of the Inbox Hub server (stdio).
+// The command another app runs to start this copy of the Orbit server (stdio).
 // Uses the full path to this Node, because apps often start helpers without the user's PATH.
 export function localServerConfig({ node = process.execPath, server = fileURLToPath(new URL('../server/index.mjs', import.meta.url)) } = {}) {
   return { command: node, args: [server] };
@@ -135,7 +135,7 @@ export async function main(argv = process.argv.slice(2)) {
     case 'setup': {
       const { startSetupServer } = await import('../server/setup-ui.mjs');
       const setup = await startSetupServer({ open: !flags['no-open'] });
-      stdout.write(`Inbox Hub setup is open in your browser. If not, visit:\n\n${setup.url}\n\nPress Ctrl+C here when you're done.\n`);
+      stdout.write(`Orbit setup is open in your browser. If not, visit:\n\n${setup.url}\n\nPress Ctrl+C here when you're done.\n`);
       await setup.closed;
       return undefined;
     }
@@ -221,10 +221,10 @@ export async function main(argv = process.argv.slice(2)) {
     case 'license': {
       const { setLicense } = await import('../server/update-install.mjs');
       const result = await setLicense(rest[0] ?? '');
-      if (result.removed) { stdout.write('License key removed. Inbox Hub won\'t check for updates.\n'); return undefined; }
+      if (result.removed) { stdout.write('License key removed. Orbit won\'t check for updates.\n'); return undefined; }
       const c = result.check;
       if (c.license_invalid) { process.exitCode = 1; stdout.write(`Saved, but ${c.error}\n`); return undefined; }
-      stdout.write(`License key saved (${result.license}). ${c.error ? c.error : c.update_available ? `Inbox Hub ${c.latest} is ready: run inbox-hub update` : 'You have the newest version.'}\n`);
+      stdout.write(`License key saved (${result.license}). ${c.error ? c.error : c.update_available ? `Orbit ${c.latest} is ready: run inbox-hub update` : 'You have the newest version.'}\n`);
       return undefined;
     }
     case 'update': {
@@ -233,20 +233,20 @@ export async function main(argv = process.argv.slice(2)) {
       if (flags.check) {
         const r = await updates.checkNow({ install: flags.cloud ? 'cloud' : 'desktop' });
         if (r.error || r.needs_license) { process.exitCode = 1; stdout.write(`${r.error ?? 'Add your license key first: inbox-hub license IHUB-XXXX-XXXX-XXXX-XXXX-XXXX'}\n`); return undefined; }
-        if (!r.enabled) { stdout.write('This copy of Inbox Hub doesn\'t check for updates.\n'); return undefined; }
-        stdout.write(r.update_available ? `Inbox Hub ${r.latest} is ready (you have ${r.current}):\n${changes(r)}\n` : `You have the newest version (${r.current}).\n`);
+        if (!r.enabled) { stdout.write('This copy of Orbit doesn\'t check for updates.\n'); return undefined; }
+        stdout.write(r.update_available ? `Orbit ${r.latest} is ready (you have ${r.current}):\n${changes(r)}\n` : `You have the newest version (${r.current}).\n`);
         return undefined;
       }
       if (!flags.cloud) {
         const r = await updates.installDesktopUpdate({ open: openBrowser, force: Boolean(flags.force) });
         if (r.up_to_date) { stdout.write(`You have the newest version (${r.version}).\n`); return undefined; }
-        stdout.write(`Downloaded Inbox Hub ${r.version} to ${r.saved_to}\n${changes(r)}\nClaude is opening it: click Install. Your inboxes and settings stay as they are. If nothing opens, double-click that file.\n`);
+        stdout.write(`Downloaded Orbit ${r.version} to ${r.saved_to}\n${changes(r)}\nClaude is opening it: click Install. Your inboxes and settings stay as they are. If nothing opens, double-click that file.\n`);
         return undefined;
       }
       const previous = typeof flags.from === 'string' ? expandHome(flags.from) : (existsSync(join('cloud', 'wrangler.jsonc')) ? '.' : undefined);
       const r = await updates.fetchCloudUpdate({ into: typeof flags.into === 'string' ? expandHome(flags.into) : undefined, previous, force: Boolean(flags.force) });
       if (r.up_to_date) { stdout.write(`Your cloud copy is on the newest version (${r.version}).\n`); return undefined; }
-      stdout.write(`Inbox Hub ${r.version} is in ${r.folder}\n${changes(r)}\n`);
+      stdout.write(`Orbit ${r.version} is in ${r.folder}\n${changes(r)}\n`);
       stdout.write(r.kept_settings_from ? `Kept your Cloudflare settings from ${r.kept_settings_from}.\n` : 'Using the default Cloudflare settings (no existing copy found; pass --from <folder> to keep yours).\n');
       const deploy = ['npx', 'wrangler', 'deploy', '--config', 'cloud/wrangler.jsonc'];
       const go = flags.yes || (await ask('Redeploy it to your Cloudflare account now? Your secrets stay as they are. [y/N] ')).toLowerCase().startsWith('y');
@@ -257,7 +257,7 @@ export async function main(argv = process.argv.slice(2)) {
         child.on('exit', done);
       });
       if (code !== 0) { process.exitCode = code || 1; stdout.write(`The deploy didn't finish. Run it again from ${r.folder}: ${deploy.join(' ')}\n`); return undefined; }
-      stdout.write(`Inbox Hub Cloud ${r.version} is live. Claude picks it up on its next connection.\n`);
+      stdout.write(`Orbit Cloud ${r.version} is live. Claude picks it up on its next connection.\n`);
       return undefined;
     }
     case 'where':

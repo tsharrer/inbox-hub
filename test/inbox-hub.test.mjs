@@ -553,7 +553,7 @@ describe('setup page', () => {
   test('serves the page only with the one-time token', async () => {
     const page = await fetch(setup.url);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /<title>Inbox Hub setup<\/title>/);
+    assert.match(await page.text(), /<title>Orbit setup<\/title>/);
     assert.equal((await fetch(`${base()}/`)).status, 403);
     assert.equal((await fetch(`${base()}/api/status`)).status, 403, 'API needs the token header');
   });
