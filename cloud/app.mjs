@@ -1,9 +1,9 @@
-// Inbox Hub Cloud: a hosted copy of Inbox Hub for one owner's inboxes, so Claude can
-// use them on the web, desktop and phone (custom connector at /mcp) with no computer on.
+// Inbox Hub Cloud: a hosted copy of Inbox Hub for one owner's inboxes, so Claude, ChatGPT or
+// Perplexity can use them on the web, desktop and phone (custom connector at /mcp) with no computer on.
 // Inbox sign-ins come from the INBOX_HUB_ACCOUNTS secret (self-hosting) or, when the
 // INBOX_STORE KV binding exists, from what the owner uploads on /setup (hosted for them).
 
-import { ACCESS_SECONDS, CODE_SECONDS, REFRESH_SECONDS, allowedRedirect, sha256b64u, sign, verify } from './oauth.mjs';
+import { ACCESS_SECONDS, CODE_SECONDS, REFRESH_SECONDS, allowedRedirect, appNameFor, sha256b64u, sign, verify } from './oauth.mjs';
 import { checkPassphrase, loadAccounts, parseAccountsValue, passphraseIsSet, saveAccounts, savePassphrase, setupAllowed } from './store.mjs';
 import { createTools } from '../server/tools.mjs';
 import { VERSION } from '../server/version.mjs';
@@ -23,7 +23,7 @@ const json = (status, body, headers = {}) => new Response(JSON.stringify(body), 
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 });
 // form-action also governs where the form's redirect may land, so it must allow the
-// Claude callback (browsers silently block the sign-in otherwise).
+// app's callback (browsers silently block the sign-in otherwise).
 const html = (status, body, redirectUri) => {
   let back = '';
   try { back = redirectUri && allowedRedirect(redirectUri) ? ` ${new URL(redirectUri).origin}` : ''; } catch { back = ''; }
@@ -51,7 +51,7 @@ main{max-width:420px;margin:0 auto;padding:48px 16px}.card{background:var(--surf
 h1{font-size:24px;margin:0 0 4px}p{color:var(--muted);margin:0 0 16px}label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
 input[type=password]{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 button{margin-top:16px;width:100%;font:inherit;font-weight:600;padding:10px;border-radius:10px;border:0;background:var(--accent);color:#fff;cursor:pointer}.bad{color:var(--bad)}</style></head>
-<body><main><div class="card"><h1>Inbox Hub Cloud</h1><p>${esc(clientName || 'Claude')} wants to read your connected inboxes and calendars and save drafts.</p>
+<body><main><div class="card"><h1>Inbox Hub Cloud</h1><p>${esc(clientName || 'Your AI app')} wants to read your connected inboxes and calendars and save drafts.</p>
 ${problem ? `<p class="bad">${esc(problem)}</p>` : ''}<form method="post" action="/authorize">${hidden}<label for="pass">Owner passphrase</label>
 <input id="pass" name="passphrase" type="password" autocomplete="current-password" required autofocus><button type="submit">Allow</button></form></div></main></body></html>`;
 }
@@ -68,12 +68,15 @@ function setupPage({ problem, done, connectorUrl, hasPassphrase }) {
   if (done) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inbox Hub Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>You're set up</h1><p class="ok">${esc(done)}</p>
-<p>Now connect Claude: open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Claude → Settings → Connectors</a>, click <b>Add custom connector</b>, name it <b>Inbox Hub</b>, paste this address, click <b>Connect</b> and type your passphrase:</p>
-<p><code>${esc(connectorUrl)}</code></p><p>It then works in Claude on the web, the desktop app on Mac and Windows, and the Claude app on iPhone, iPad and Android.</p></div></main></body></html>`;
+<p>Your connector address:</p><p><code>${esc(connectorUrl)}</code></p>
+<p>Add it to the AI app you use. Each one asks for your passphrase once.</p>
+<p><b>Claude:</b> open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Settings → Connectors</a>, click <b>Add custom connector</b>, name it <b>Inbox Hub</b>, paste the address and click <b>Connect</b>. It then works on the web, the desktop app and the Claude phone apps.</p>
+<p><b>ChatGPT:</b> on chatgpt.com in a browser, open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">Plugins</a>, click <b>Add</b>, choose <b>Add custom MCP server</b>, name it <b>Inbox Hub</b>, paste the address, choose <b>OAuth</b> and create it. Needs a paid ChatGPT plan; on Business and Enterprise an admin may need to allow it first.</p>
+<p><b>Perplexity:</b> on <a href="https://www.perplexity.ai" target="_blank" rel="noopener">perplexity.ai</a>, open <b>Plugins</b> (called <b>Connectors</b> in some versions), click <b>Add custom</b>, choose <b>Remote</b>, name it <b>Inbox Hub</b>, paste the address, pick <b>OAuth</b> and <b>Streamable HTTP</b>, then turn it on under <b>Sources</b>. Needs Perplexity Pro, Max or Enterprise.</p></div></main></body></html>`;
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inbox Hub Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>Inbox Hub Cloud setup</h1>
-<p>${hasPassphrase ? 'Update the inboxes on this server. Type your passphrase to confirm it\'s you.' : 'Upload your inboxes and choose the passphrase you\'ll use to connect Claude. Only you see these; nobody else needs them.'}</p>
+<p>${hasPassphrase ? 'Update the inboxes on this server. Type your passphrase to confirm it\'s you.' : 'Upload your inboxes and choose the passphrase you\'ll use to connect Claude, ChatGPT or Perplexity. Only you see these; nobody else needs them.'}</p>
 ${problem ? `<p class="bad">${esc(problem)}</p>` : ''}<form method="post" action="/setup">
 ${hasPassphrase
     ? '<label for="cur">Your passphrase</label><input id="cur" name="passphrase" type="password" autocomplete="current-password" required>'
@@ -160,8 +163,8 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
     let meta;
     try { meta = await request.json(); } catch { return oauthError(400, 'invalid_client_metadata', 'Send JSON.'); }
     const uris = Array.isArray(meta.redirect_uris) ? meta.redirect_uris.map(String) : [];
-    if (!uris.length || !uris.every(allowedRedirect)) return oauthError(400, 'invalid_redirect_uri', 'Only Claude callback addresses are allowed.');
-    const name = String(meta.client_name ?? 'Claude').slice(0, 80);
+    if (!uris.length || !uris.every(allowedRedirect)) return oauthError(400, 'invalid_redirect_uri', 'Only Claude, ChatGPT and Perplexity callback addresses are allowed.');
+    const name = String(meta.client_name || appNameFor(uris[0])).slice(0, 80);
     const clientId = await sign(env.SIGNING_KEY, { typ: 'client', uris, name });
     return json(201, {
       client_id: clientId, client_name: name, redirect_uris: uris, token_endpoint_auth_method: 'none',
@@ -171,7 +174,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
 
   async function authorizeParams(params, env) {
     const client = await verify(env.SIGNING_KEY, params.client_id, 'client');
-    if (!client) return { error: 'Unknown app. Remove the connector in Claude and add it again.' };
+    if (!client) return { error: 'Unknown app. Remove the Inbox Hub connector in your AI app and add it again.' };
     if (!client.uris.includes(params.redirect_uri)) return { error: 'That return address is not registered for this app.' };
     if (params.response_type !== 'code') return { error: 'Unsupported response_type.', redirect: true };
     if (!params.code_challenge || (params.code_challenge_method ?? 'S256') !== 'S256') return { error: 'PKCE (S256) is required.', redirect: true };
@@ -293,7 +296,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
           case 'GET /setup':
           case 'POST /setup': return await setup(request, env, origin);
           case 'GET /':
-            return new Response('Inbox Hub Cloud (private). Add this address followed by /mcp as a custom connector in Claude.\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+            return new Response('Inbox Hub Cloud (private). Add this address followed by /mcp as a custom connector in Claude, ChatGPT or Perplexity.\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
           default:
             return new Response('Not found', { status: 404 });
         }

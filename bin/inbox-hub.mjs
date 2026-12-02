@@ -5,7 +5,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,6 +44,9 @@ Terminal commands:
   remove <label>           Disconnect an inbox and forget its credentials.
   export [label ...]       Print a secret value for INBOX_HUB_ACCOUNTS (cloud/scheduled runs).
   where                    Print the config file path.
+  local-command [--json]   Print the command that starts Inbox Hub on this computer, to paste
+                           into another AI app's local connector (for example the Perplexity
+                           Mac app). --json prints a command/args block instead.
 
 Updates (needs your license key, from your receipt):
   license <IHUB-XXXX-...>  Save your license key ("" removes it).
@@ -100,6 +103,18 @@ function ask(question, { hidden = false } = {}) {
     };
     stdin.on('data', onData);
   });
+}
+
+// The command another app runs to start this copy of the Inbox Hub server (stdio).
+// Uses the full path to this Node, because apps often start helpers without the user's PATH.
+export function localServerConfig({ node = process.execPath, server = fileURLToPath(new URL('../server/index.mjs', import.meta.url)) } = {}) {
+  return { command: node, args: [server] };
+}
+
+export function localCommand(options) {
+  const { command, args } = localServerConfig(options);
+  const quote = (part) => (/^[\w@%+=:,./\\-]+$/.test(part) ? part : `"${part.replace(/(["$`])/g, '\\$1')}"`);
+  return [command, ...args].map(quote).join(' ');
 }
 
 const showUrl = (what) => (url) => {
@@ -248,6 +263,11 @@ export async function main(argv = process.argv.slice(2)) {
     case 'where':
       stdout.write(`${configPath()}\n`);
       return undefined;
+    case 'local-command': {
+      const line = localCommand();
+      stdout.write(flags.json ? `${JSON.stringify(localServerConfig(), null, 2)}\n` : `${line}\n`);
+      return undefined;
+    }
     default:
       stdout.write(HELP);
       return undefined;

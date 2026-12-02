@@ -2,7 +2,7 @@
 
 Inbox Hub runs on your computer by default. It's free and private, and your sign-ins never leave your machine. The catch is that it only works in the Claude desktop app, while that computer is on.
 
-Inbox Hub Cloud is the same tool running on a small server, so Claude can use your inboxes **on the web, in the desktop app and on your phone**, with your computer off. You add it to Claude once, as a custom connector, and sign in with a passphrase only you know.
+Inbox Hub Cloud is the same tool running on a small server, so Claude can use your inboxes **on the web, in the desktop app and on your phone** (ChatGPT and Perplexity can use it too), with your computer off. You add it to Claude once, as a custom connector, and sign in with a passphrase only you know.
 
 There are two ways to run it:
 
@@ -26,6 +26,8 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), Node 
    - `npx wrangler secret put SIGNING_KEY --config cloud/wrangler.jsonc`: 48+ random characters, for example the output of `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"` (works the same in Mac Terminal, Windows PowerShell or Command Prompt, and Linux).
 5. In Claude, open [Settings → Connectors](https://claude.ai/settings/connectors), click **Add custom connector**, name it **Inbox Hub**, paste `https://inbox-hub.<you>.workers.dev/mcp`, click **Connect**, and type your passphrase. Do this once in a web browser (on a phone, open that link in Safari or Chrome). The connector then shows up in Claude on the web, the desktop app on Mac and Windows, and the Claude app on iPhone, iPad and Android: if it isn't on in a chat, turn it on from that chat's tools menu.
 
+6. Optional: add the same address to ChatGPT or Perplexity. Steps are in [CHATGPT-AND-PERPLEXITY.md](../CHATGPT-AND-PERPLEXITY.md). Each app signs in with your passphrase once.
+
 To update to a new version later, run `node bin/inbox-hub.mjs update --cloud` from this folder (with your license key saved: `node bin/inbox-hub.mjs license IHUB-...`). It downloads the new version into a new folder, keeps your `cloud/wrangler.jsonc`, and redeploys after you say yes. Your secrets stay in Cloudflare. To have Claude tell you about new versions, also set `npx wrangler secret put INBOX_HUB_LICENSE --config cloud/wrangler.jsonc` (or include the key in your desktop copy before **Create and copy**).
 
 To change inboxes later, change them on the desktop setup page, copy again, and repeat the `INBOX_HUB_ACCOUNTS` command.
@@ -45,6 +47,6 @@ Inbox sign-ins are stored encrypted (AES-GCM, with a key derived from `SIGNING_K
 ## How it works
 
 - `/mcp`: the same Inbox Hub tools as the desktop, minus the setup page, over MCP Streamable HTTP.
-- Sign-in: a small OAuth 2.1 server (`/register`, `/authorize`, `/token`) for the one owner. Only Claude's own callback addresses can register, PKCE is required, access tokens last 1 hour, and refresh tokens last 90 days. Changing `SIGNING_KEY` signs every device out.
+- Sign-in: a small OAuth 2.1 server (`/register`, `/authorize`, `/token`) for the one owner. Only the callback addresses of Claude (claude.ai, claude.com), ChatGPT (chatgpt.com) and Perplexity (perplexity.ai) and local loopback addresses can register, PKCE is required, access tokens last 1 hour, and refresh tokens last 90 days. Changing `SIGNING_KEY` signs every device out.
 - Sending follows the same per-inbox rules as the desktop: off unless allowed, `confirm: true`, and **Only send to**.
 - Tested by `test/cloud.test.mjs`, with no network needed.

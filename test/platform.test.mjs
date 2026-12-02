@@ -5,10 +5,18 @@ import { describe, test } from 'node:test';
 
 import { configDir } from '../server/config.mjs';
 import { browserCommand } from '../server/setup-core.mjs';
-import { expandHome } from '../bin/inbox-hub.mjs';
+import { expandHome, localCommand, localServerConfig } from '../bin/inbox-hub.mjs';
 
 describe('works the same on Mac, Windows and Linux', () => {
   const url = 'http://127.0.0.1:5123/?t=abc&x=1';
+
+  test('prints a local connector command other apps (Perplexity on Mac) can run', () => {
+    const own = localServerConfig();
+    assert.equal(own.command, process.execPath);
+    assert.match(own.args[0], /server[\\/]index\.mjs$/);
+    assert.equal(localCommand({ node: '/usr/local/bin/node', server: '/Users/jo/inbox-hub/server/index.mjs' }), '/usr/local/bin/node /Users/jo/inbox-hub/server/index.mjs');
+    assert.equal(localCommand({ node: '/opt/my node/node', server: '/Users/jo/My Files/inbox-hub/server/index.mjs' }), '"/opt/my node/node" "/Users/jo/My Files/inbox-hub/server/index.mjs"');
+  });
 
   test('opens links and files with each platform\'s own opener, without a shell', () => {
     assert.deepEqual(browserCommand(url, 'darwin'), { command: 'open', args: [url] });
