@@ -49,6 +49,11 @@ The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude d
 | `set_vips`, `set_house_rules`, `save_snippet` | Save your VIPs, plain-English rules and reusable answers (also on the setup page under **Your chief of staff**) |
 | `draft_email` | New message or threaded reply saved as a draft in that inbox, plain text or designed HTML |
 | `send_email` | Send, only for inboxes you allowed, and only with explicit confirmation |
+| `drive_search`, `drive_shared_drives` | Find files and folders in Google Drive, including shared drives, for one or all Google accounts |
+| `drive_read_file` | Read a Google Doc (as Markdown), Sheet (as CSV), Slides or text file, or list a folder |
+| `drive_create_file`, `drive_copy_file`, `drive_move_file` | Create Docs, Sheets, folders and files; copy from templates; move or rename, in My Drive or a shared drive |
+
+Google Drive works for accounts connected with **Sign in with Google** (it uses the same sign-in, and the Google Drive API must be turned on in your Google Cloud project). Inboxes connected with an app password can't reach Drive: sign in with Google under the same name to switch one over; its sending rules carry across.
 
 Search uses Gmail-style syntax everywhere: `from:ana subject:"roof leak" is:unread newer_than:2d after:2026/11/01 -invoice`. Gmail inboxes also accept every other Gmail operator.
 

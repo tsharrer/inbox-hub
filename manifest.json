@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "inbox-hub",
   "display_name": "Inbox Hub",
-  "version": "0.9.1",
-  "description": "Your email chief of staff in Claude: every inbox and calendar at once (Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and any IMAP), with daily reports, follow-ups, VIPs and cleanup.",
-  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
+  "version": "0.10.0",
+  "description": "Your email chief of staff in Claude: every inbox and calendar at once (Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and any IMAP), plus Google Drive, with daily reports, follow-ups, VIPs and cleanup.",
+  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. Google accounts connected with Sign in with Google also bring their Google Drive: Claude can find, read, create, copy and move files and folders, including in shared drives. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
   "author": {
     "name": "Better Monday Services",
     "url": "https://bettermondayservices.com"
@@ -81,6 +81,30 @@
     {
       "name": "send_email",
       "description": "Send, only from inboxes you allowed and after your approval"
+    },
+    {
+      "name": "drive_search",
+      "description": "Find files in Google Drive and shared drives (Google sign-in accounts)"
+    },
+    {
+      "name": "drive_shared_drives",
+      "description": "List the shared drives an account can use"
+    },
+    {
+      "name": "drive_read_file",
+      "description": "Read a Doc, Sheet, Slides or text file, or list a folder"
+    },
+    {
+      "name": "drive_create_file",
+      "description": "Create a Google Doc, Sheet, folder or file"
+    },
+    {
+      "name": "drive_copy_file",
+      "description": "Copy a Drive file, for example from a template"
+    },
+    {
+      "name": "drive_move_file",
+      "description": "Move or rename a Drive file or folder"
     }
   ],
   "keywords": [

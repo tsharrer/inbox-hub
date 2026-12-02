@@ -61,7 +61,11 @@ export function upsertAccount(config, account) {
     || (a.email && account.email && a.email.toLowerCase() === account.email.toLowerCase() && a.provider === account.provider));
   if (existing >= 0) {
     const previous = config.accounts[existing];
-    config.accounts[existing] = { ...previous, ...account, id: previous.id, allowSend: previous.allowSend };
+    // Switching sign-in type (say app password -> Sign in with Google) drops the old
+    // password and server settings but keeps the inbox's id and sending rules.
+    const kept = previous.provider === account.provider ? previous : Object.fromEntries(
+      ['id', 'label', 'displayName', 'allowSend', 'sendOnlyTo'].filter((k) => k in previous).map((k) => [k, previous[k]]));
+    config.accounts[existing] = { ...kept, ...account, id: previous.id, allowSend: previous.allowSend };
     return { status: 'updated', account: config.accounts[existing] };
   }
   const created = { id: uniqueId(config, account.label), allowSend: false, ...account };

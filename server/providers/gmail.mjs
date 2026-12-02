@@ -1,6 +1,7 @@
 // Gmail / Google Workspace through the Gmail REST API with a per-account OAuth refresh token.
 import { buildMessage, htmlToText, replySubject } from '../mime.mjs';
 import { unsubscribeLink } from '../chief.mjs';
+import { DriveClient } from './drive.mjs';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const BATCH_URL = 'https://gmail.googleapis.com/batch/gmail/v1';
@@ -10,6 +11,8 @@ export const GMAIL_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.compose',
   'https://www.googleapis.com/auth/calendar.readonly',
+  // Find, read, create, copy and move files, including shared drives.
+  'https://www.googleapis.com/auth/drive',
 ];
 
 export class GmailProvider {
@@ -201,6 +204,11 @@ export class GmailProvider {
       attendees: (e.attendees ?? []).map((a) => ({ email: a.email, name: a.displayName || '', status: a.responseStatus || '' })),
       url: e.htmlLink || '',
     }));
+  }
+
+  drive() {
+    this.driveClient ??= new DriveClient({ token: () => this.token(), fetch: this.fetch, label: this.account.label });
+    return this.driveClient;
   }
 
   async close() {}

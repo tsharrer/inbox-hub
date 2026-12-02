@@ -9,6 +9,7 @@ import { addressList, bareAddress } from './mime.mjs';
 import { emailsIn, findFollowUps, looksAutomated, noiseSummary, pickTimeZone, validTimeZone, vipMatch } from './chief.mjs';
 import { setRules, setSnippet, setVips } from './preferences.mjs';
 import { createUpdateNotifier, licenseFrom } from './updates.mjs';
+import { driveTools } from './drive-tools.mjs';
 
 const MAX_BODY_CHARS = 20_000;
 
@@ -489,5 +490,6 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
         return { account: acct.label, from: acct.email, status: 'sent', ...sent };
       },
     },
+    ...driveTools({ loadConfig, requireAccounts, selectAccounts, findAccount, withProvider, accountProp, multiAccountProp }),
   ];
 }
