@@ -26,6 +26,20 @@ const EXPORTS = {
   'application/vnd.google-apps.script': ['application/vnd.google-apps.script+json'],
 };
 
+// Office and text files Drive can turn into Google Docs, Sheets and Slides.
+const CONVERT = {
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'application/vnd.google-apps.presentation',
+  'application/vnd.ms-powerpoint': 'application/vnd.google-apps.presentation',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'application/vnd.google-apps.document',
+  'application/msword': 'application/vnd.google-apps.document',
+  'application/rtf': 'application/vnd.google-apps.document',
+  'text/plain': 'application/vnd.google-apps.document',
+  'text/markdown': 'application/vnd.google-apps.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'application/vnd.google-apps.spreadsheet',
+  'application/vnd.ms-excel': 'application/vnd.google-apps.spreadsheet',
+  'text/csv': 'application/vnd.google-apps.spreadsheet',
+};
+
 const READABLE = /^(text\/|application\/(json|xml|javascript|x-yaml|yaml|csv|sql|x-sh)\b)|\+xml$|\+json$/;
 export const MAX_CREATE_CHARS = 5_000_000;
 
@@ -39,7 +53,7 @@ export class DriveClient {
   async request(url, { method = 'GET', body, headers = {}, raw = false } = {}) {
     const response = await this.fetch(url, {
       method,
-      headers: { authorization: `Bearer ${await this.token()}`, ...headers },
+      headers: { ...(this.token ? { authorization: `Bearer ${await this.token()}` } : {}), ...headers },
       body,
     });
     if (!response.ok) {
@@ -153,8 +167,15 @@ export class DriveClient {
     return publicFile(file);
   }
 
-  async copy({ id, name, parentId }) {
-    const body = { ...(name ? { name } : {}), ...(parentId ? { parents: [parentId] } : {}) };
+  // convert: also turn an Office file (PowerPoint, Word, Excel) into its Google version.
+  async copy({ id, name, parentId, convert = false }) {
+    let mimeType;
+    if (convert) {
+      const source = await this.metadata(id);
+      mimeType = CONVERT[source.mimeType];
+      if (!mimeType) throw new Error(`"${source.name}" can't be converted; only PowerPoint, Word, Excel, CSV and text files can.`);
+    }
+    const body = { ...(name ? { name } : {}), ...(parentId ? { parents: [parentId] } : {}), ...(mimeType ? { mimeType } : {}) };
     const file = await this.json(`/files/${encodeURIComponent(id)}/copy`, { method: 'POST', params: { fields: FILE_FIELDS }, body });
     return publicFile(file);
   }
@@ -172,6 +193,72 @@ export class DriveClient {
     const file = await this.json(`/files/${encodeURIComponent(id)}`, { method: 'PATCH', params, body: name ? { name } : {} });
     return publicFile(file);
   }
+}
+
+// The Drive bridge: a small Apps Script web app the owner deploys in their own Google account
+// (drive-bridge/DriveBridge.gs). It calls the Drive API as them, so no Google sign-in app is
+// needed. This turns it into a fetch-like function DriveClient can use unchanged.
+export const BRIDGE_URL = /^https:\/\/script\.google\.com\/(a\/macros\/[^/?#]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+export function checkBridge({ url, key } = {}) {
+  const cleanUrl = String(url ?? '').trim();
+  const cleanKey = String(key ?? '').trim();
+  if (!BRIDGE_URL.test(cleanUrl)) throw new Error('That is not a Drive bridge address. Copy the Web app URL from Deploy > Manage deployments; it starts with https://script.google.com/macros/s/ and ends with /exec.');
+  if (!/^ihdb_[a-f0-9]{64}$/.test(cleanKey)) throw new Error('That is not a Drive bridge key. Run createInboxHubKey in the Apps Script project and copy the key it shows (it starts with ihdb_).');
+  return { url: cleanUrl, key: cleanKey };
+}
+
+// One call to the bridge. Returns its reply ({ status, contentType, body }) or throws a plain-English error.
+export async function bridgeCall({ url, key }, fetchImpl, label, payload) {
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key, ...payload }),
+    });
+  } catch (error) {
+    throw new Error(`The Drive bridge for "${label}" could not be reached (${error.message}).`);
+  }
+  const text = await response.text();
+  let reply;
+  try { reply = JSON.parse(text); } catch {
+    throw new Error(`The Drive bridge for "${label}" did not answer. In Apps Script, check Deploy > Manage deployments: type Web app, Execute as Me, Who has access Anyone, and that you copied the URL ending in /exec.`);
+  }
+  if (reply.error === 'bad_key' || reply.error === 'no_key') throw new Error(`The Drive bridge for "${label}" refused the key. Run createInboxHubKey again and paste the new key on the setup page.`);
+  if (reply.error === 'not_allowed' && payload.action) throw new Error(OLD_BRIDGE(label));
+  if (reply.error) throw new Error(`The Drive bridge for "${label}" refused that: ${reply.message || reply.error}`);
+  return reply;
+}
+
+const OLD_BRIDGE = (label) => `The Drive bridge for "${label}" is an older version without Docs and Slides editing. Update it: open the Apps Script project, replace the script and appsscript.json with the new ones (copy buttons under Add Google Drive on the setup page), Save, run createInboxHubKey, then Deploy > Manage deployments > edit > Version: New version > Deploy, and paste the new key on the setup page.`;
+
+export function bridgeFetch(bridge, fetchImpl, label) {
+  return async (target, { method = 'GET', headers = {}, body } = {}) => {
+    const reply = await bridgeCall(bridge, fetchImpl, label, { method, url: target, ...(body != null ? { body, contentType: headers['content-type'] } : {}) });
+    const status = Number(reply.status) || 502;
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: (name) => (/^content-type$/i.test(name) ? reply.contentType ?? '' : null) },
+      text: async () => reply.body ?? '',
+      json: async () => JSON.parse(reply.body ?? ''),
+    };
+  };
+}
+
+// Google Slides and Docs edits, done by the bridge with Apps Script's SlidesApp/DocumentApp.
+export async function bridgeEdit(bridge, fetchImpl, label, action, op, args) {
+  const reply = await bridgeCall(bridge, fetchImpl, label, { action, op, args });
+  let body = {};
+  try { body = JSON.parse(reply.body ?? '{}'); } catch { body = {}; }
+  if (Number(reply.status) >= 400) {
+    const message = body.error?.message || 'request failed';
+    if (/not found|does not exist|no item with the given id/i.test(message)) throw new Error(`That file isn't in "${label}"'s Drive, or isn't a Google ${action === 'slides' ? 'Slides deck' : 'Doc'}. Find it with drive_search; a PowerPoint or Word file must be converted first (drive_copy_file with convert: true).`);
+    throw new Error(`Google ${action === 'slides' ? 'Slides' : 'Docs'}: ${message}`);
+  }
+  return body;
 }
 
 export function publicFile(f = {}) {
@@ -221,7 +308,7 @@ function driveError(status, data, label) {
     return new Error('The Google Drive API is turned off in your Google Cloud project. Turn it on at https://console.cloud.google.com/apis/library/drive.googleapis.com (same project as your Google sign-in app), wait a minute and try again.');
   }
   if (status === 401 || /insufficient|SCOPE_INSUFFICIENT/i.test(reasons) || /insufficient (authentication )?scopes?/i.test(message)) {
-    return new Error(`Google Drive access wasn't granted for "${label}". Reconnect it with "Sign in with Google" on the Inbox Hub setup page and allow Google Drive.`);
+    return new Error(`Google Drive access wasn't granted for "${label}". On the Inbox Hub setup page, add Google Drive to it (Drive bridge), or reconnect it with "Sign in with Google" and allow Google Drive.`);
   }
   if (status === 404) return new Error(`Drive file or folder not found in "${label}" (or this account can't see it).`);
   return new Error(`Google Drive ${status}: ${message}`);
