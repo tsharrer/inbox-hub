@@ -179,6 +179,6 @@ describe('slides and docs editing through the bridge', () => {
     await assert.rejects(createTools({}).find((t) => t.name === 'slides_read').handler({ file_id: 'deck1' }), /needs the Drive bridge on "Better Monday"/);
     saveConfig({ accounts: [{ id: 'bm', label: 'Better Monday', email: 'hello@bm.test', provider: 'imap', driveBridge: { url: BRIDGE_URL, key: 'k' } }] });
     const oldBridge = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ error: 'not_allowed', message: 'GET  is not allowed.' }) });
-    await assert.rejects(createTools({ fetchImpl: oldBridge }).find((t) => t.name === 'docs_edit').handler({ file_id: 'doc1', op: 'append', text: 'x' }), /older version without Docs and Slides editing/);
+    await assert.rejects(createTools({ fetchImpl: oldBridge }).find((t) => t.name === 'docs_edit').handler({ file_id: 'doc1', op: 'append', text: 'x' }), /older version without this kind of editing/);
   });
 });
