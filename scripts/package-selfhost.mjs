@@ -21,6 +21,7 @@ export const UNBRANDED_BRANDING = `// No hosting provider and no update checks f
 export const HOSTED_BY = null;
 export const UPDATES = null;
 export const DRIVE_BRIDGE_TEMPLATE = null;
+export const MICROSOFT_CLIENT_ID = null;
 `;
 
 function walk(path) {

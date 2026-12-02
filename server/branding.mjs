@@ -21,3 +21,8 @@ export const UPDATES = {
 // "Anyone with the link: Viewer" and use its link with /edit replaced by /copy. null: the setup
 // page shows the paste-the-code steps instead.
 export const DRIVE_BRIDGE_TEMPLATE = null;
+
+// Our own Microsoft app registration (a public "mobile and desktop" client, no secret), so buyers
+// sign in to Outlook and Microsoft 365 in one click instead of registering their own app.
+// null: the setup page shows the register-your-own-app steps. White-label copies keep it null.
+export const MICROSOFT_CLIENT_ID = null;

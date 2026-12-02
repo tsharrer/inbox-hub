@@ -5,8 +5,9 @@ import { createInterface } from 'node:readline';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-export function createMcpServer({ name, version, instructions, tools }) {
-  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+// tools: an array, or a function returning one (checked on every request).
+export function createMcpServer({ name, version, instructions, tools: toolSource }) {
+  const current = () => (typeof toolSource === 'function' ? toolSource() : toolSource);
 
   async function handle(message) {
     const { id, method, params } = message;
@@ -24,7 +25,7 @@ export function createMcpServer({ name, version, instructions, tools }) {
         return {};
       case 'tools/list':
         return {
-          tools: tools.map(({ name: toolName, description, inputSchema, annotations }) => ({
+          tools: current().map(({ name: toolName, description, inputSchema, annotations }) => ({
             name: toolName,
             description,
             inputSchema,
@@ -32,7 +33,7 @@ export function createMcpServer({ name, version, instructions, tools }) {
           })),
         };
       case 'tools/call': {
-        const tool = byName.get(params?.name);
+        const tool = current().find((t) => t.name === params?.name);
         if (!tool) throw rpcError(-32602, `Unknown tool: ${params?.name}`);
         try {
           const result = await tool.handler(params.arguments ?? {});
@@ -55,7 +56,9 @@ export function createMcpServer({ name, version, instructions, tools }) {
       output.on('error', () => process.exit(0));
       let pending = 0;
       let closed = false;
-      const maybeExit = () => { if (closed && pending === 0 && input === process.stdin) process.exit(0); };
+      // Exit only after stdout has flushed: on macOS a pipe write is asynchronous, so exiting at once
+      // could drop the last replies.
+      const maybeExit = () => { if (closed && pending === 0 && input === process.stdin) output.write('', () => process.exit(0)); };
       lines.on('close', () => { closed = true; maybeExit(); });
       const write = (payload) => output.write(`${JSON.stringify(payload)}\n`);
       lines.on('line', async (line) => {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FREE_TOOLS, editionInfo, toolsForEdition } from '../server/plan.mjs';
@@ -56,6 +56,13 @@ test('free build: no paid code, and the server it ships lists only email tools',
   assert.deepEqual(replies[2].result.tools.map((t) => t.name).sort(), [...FREE_TOOLS].sort());
   assert.doesNotMatch(replies[1].result.instructions, /calendar_events merges/);
   assert.equal(JSON.parse(replies[3].result.content[0].text).plan.edition, 'free');
+
+  // Once the full version is installed, the free plugin lists nothing, so tools aren't doubled.
+  const home = mkdtempSync(join(tmpdir(), 'ih-both-'));
+  writeFileSync(join(home, 'full-version.json'), '{}');
+  const both = spawnSync(process.execPath, [join(out, 'server/index.mjs')], { input, encoding: 'utf8', timeout: 15000, env: { ...process.env, INBOX_HUB_HOME: home } });
+  const listed = both.stdout.trim().split('\n').map((l) => JSON.parse(l)).find((m) => m.id === 2);
+  assert.deepEqual(listed.result.tools, []);
 });
 
 test('free edition: a valid license key means the full version is ready to install', async () => {

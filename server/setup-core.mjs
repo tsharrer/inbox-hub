@@ -10,7 +10,7 @@ import { bridgeOwner, checkBridge } from './providers/drive.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
 import { createTools } from './tools.mjs';
-import { HOSTED_BY } from './branding.mjs';
+import { HOSTED_BY, MICROSOFT_CLIENT_ID } from './branding.mjs';
 export { setRules, setSnippet, setTimeZone, setVips } from './preferences.mjs';
 
 export const IMAP_PRESETS = {
@@ -47,6 +47,16 @@ export function openBrowser(url) {
     child.on('error', () => {});
     child.unref();
   } catch { /* the caller also shows the link */ }
+}
+
+// A name when the owner leaves it blank: the business name from a custom domain
+// (hello@ridgeroofing.com -> "Ridgeroofing"), or the address itself for gmail.com, outlook.com and so on.
+const PERSONAL_DOMAINS = /^(gmail|googlemail|outlook|hotmail|live|msn|icloud|me|mac|yahoo|ymail|aol|zoho|zohomail|fastmail|proton|protonmail|gmx|mail)\./i;
+export function defaultLabel(email) {
+  const domain = String(email ?? '').split('@')[1] ?? '';
+  if (!domain || PERSONAL_DOMAINS.test(domain)) return String(email ?? '').trim();
+  const name = domain.split('.')[0];
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function uniqueId(config, label) {
@@ -87,7 +97,7 @@ export function setupStatus() {
     time_zone: config.timeZone ?? null,
     hosted_by: HOSTED_BY,
     google_ready: Boolean(config.oauthClients.google?.clientId || process.env.INBOX_HUB_GOOGLE_CLIENT_ID),
-    microsoft_ready: Boolean(config.oauthClients.microsoft?.clientId || process.env.INBOX_HUB_MICROSOFT_CLIENT_ID),
+    microsoft_ready: Boolean(config.oauthClients.microsoft?.clientId || process.env.INBOX_HUB_MICROSOFT_CLIENT_ID || MICROSOFT_CLIENT_ID),
   };
 }
 
@@ -119,6 +129,11 @@ function googleClient(config) {
 function microsoftClient(config) {
   if (!config.oauthClients.microsoft?.clientId && process.env.INBOX_HUB_MICROSOFT_CLIENT_ID) {
     return { clientId: process.env.INBOX_HUB_MICROSOFT_CLIENT_ID };
+  }
+  if (!config.oauthClients.microsoft?.clientId && MICROSOFT_CLIENT_ID) {
+    // Saved like a buyer's own app ID, so the mail tools and a cloud export find it too.
+    config.oauthClients.microsoft = { clientId: MICROSOFT_CLIENT_ID };
+    saveConfig(config);
   }
   if (!config.oauthClients.microsoft?.clientId) throw new Error('Microsoft sign-in is not set up on this computer yet. Add your Microsoft app ID first.');
   return config.oauthClients.microsoft;
@@ -175,7 +190,6 @@ async function postForm(url, fields) {
 }
 
 export async function connectGmail({ label, email, displayName, onUrl }) {
-  if (!label) throw new Error('Give the inbox a label, like the business name.');
   const config = loadConfig();
   const client = googleClient(config);
   const { code, redirectUri, verifier } = await browserSignIn({
@@ -202,7 +216,7 @@ export async function connectGmail({ label, email, displayName, onUrl }) {
   if (!profile.emailAddress) throw new Error('Signed in, but Gmail access was not granted. Try again and tick every box Google shows.');
   const fresh = loadConfig();
   const result = upsertAccount(fresh, {
-    label, provider: 'gmail', email: profile.emailAddress, refreshToken: data.refresh_token,
+    label: label || defaultLabel(profile.emailAddress), provider: 'gmail', email: profile.emailAddress, refreshToken: data.refresh_token,
     ...(displayName ? { displayName } : {}),
   });
   saveConfig(fresh);
@@ -210,7 +224,6 @@ export async function connectGmail({ label, email, displayName, onUrl }) {
 }
 
 export async function connectOutlook({ label, email, displayName, onUrl }) {
-  if (!label) throw new Error('Give the inbox a label, like the business name.');
   const config = loadConfig();
   const client = microsoftClient(config);
   const { code, redirectUri, verifier } = await browserSignIn({
@@ -237,7 +250,7 @@ export async function connectOutlook({ label, email, displayName, onUrl }) {
   if (!address) throw new Error('Signed in, but could not read the mailbox address.');
   const fresh = loadConfig();
   const result = upsertAccount(fresh, {
-    label, provider: 'outlook', email: address, refreshToken: data.refresh_token,
+    label: label || defaultLabel(address), provider: 'outlook', email: address, refreshToken: data.refresh_token,
     ...(displayName ? { displayName } : {}),
   });
   saveConfig(fresh);
@@ -247,7 +260,6 @@ export async function connectOutlook({ label, email, displayName, onUrl }) {
 export async function connectImap({
   label, email, password, passwordEnv, username, displayName, preset, imapHost, imapPort, smtpHost, smtpPort, connect,
 }) {
-  if (!label) throw new Error('Give the inbox a label, like the business name.');
   if (!email || !email.includes('@')) throw new Error('Enter the full email address.');
   const presetName = preset || guessPreset(email);
   const chosen = presetName ? IMAP_PRESETS[presetName] : null;
@@ -257,7 +269,7 @@ export async function connectImap({
   if (!imap.host || !smtp.host) throw new Error('Enter the incoming (IMAP) and outgoing (SMTP) server names from your email provider.');
   if (!password && !passwordEnv) throw new Error('Enter the app password.');
   const account = {
-    label, provider: 'imap', email,
+    label: label || defaultLabel(email), provider: 'imap', email,
     ...(username ? { username } : {}),
     imap, smtp,
     ...(displayName ? { displayName } : {}),
