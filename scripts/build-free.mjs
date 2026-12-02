@@ -26,6 +26,7 @@ const REPLACE = {
   'server/providers/calendars.mjs': 'calendars.mjs',
   'server/calendar-tools.mjs': 'calendar-tools.mjs',
   'README.md': 'README.md',
+  'LICENSE': 'LICENSE',
 };
 // Full-version code that must never appear in the free build.
 const PAID_ONLY = ['server/ics.mjs'];

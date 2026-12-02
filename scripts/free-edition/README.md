@@ -11,7 +11,9 @@ Your sign-ins are saved only on your computer, in `~/.config/inbox-hub/accounts.
 
 ## Install
 
-In Claude Code: `/plugin marketplace add <this repo>` then `/plugin install inbox-hub-free`. Then ask Claude to "open Orbit setup" and connect your inboxes on the page that opens. Needs Node 18 or newer.
+Install Orbit from Claude's plugin directory. Or, in Claude Code: `/plugin marketplace add tsharrer/orbit` then `/plugin install orbit@orbit`. Then ask Claude to "open Orbit setup" and connect your inboxes on the page that opens. Needs Node 18 or newer.
+
+Privacy: Orbit has no server of its own. It sends nothing about your email to Better Monday Services. Details: https://bettermondayservices.com/privacy
 
 ## Full version
 

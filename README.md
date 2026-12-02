@@ -20,7 +20,7 @@ Nothing runs in the background and nothing is sent without your approval.
 
 ## Where it works
 
-| Where you use Claude | This computer only (the installer) | Orbit Cloud (hosted for you, or self-hosted) |
+| Where you use Claude | This computer only (the installer) | Orbit Cloud (self-hosted on your own Cloudflare) |
 | --- | --- | --- |
 | Claude desktop app on Mac | Yes | Yes |
 | Claude desktop app on Windows | Yes | Yes |
