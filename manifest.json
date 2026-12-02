@@ -105,6 +105,18 @@
     {
       "name": "drive_move_file",
       "description": "Move or rename a Drive file or folder"
+    },
+    {
+      "name": "slides_read",
+      "description": "Read a Google Slides deck: slides, text boxes and notes"
+    },
+    {
+      "name": "slides_edit",
+      "description": "Edit a Google Slides deck: change text, add, copy, move or remove slides"
+    },
+    {
+      "name": "docs_edit",
+      "description": "Edit a Google Doc: replace text, add sections or rewrite it"
     }
   ],
   "keywords": [

@@ -22,7 +22,7 @@ there (it has copy buttons for the script and manifest). By hand:
 6. On the Inbox Hub setup page, paste the URL and key under the inbox and click **Connect Drive**.
    For a cloud copy, export your inboxes again afterwards (the bridge travels with them).
 
-What it can do: find, read, create, copy and move files and folders through the Google Drive API.
+What it can do: find, read, create, copy and move files and folders through the Google Drive API, and edit Google Slides decks and Google Docs in place (Apps Script's own Slides and Docs services, running as you).
 What it refuses, whatever it's asked: anything outside the Drive API, deleting or trashing files,
 and changing sharing or permissions.
 
@@ -31,6 +31,10 @@ deployment under **Deploy → Manage deployments**.
 
 Google Workspace: if **Anyone** isn't offered under "Who has access", your admin blocks public web
 apps. Ask them to allow it, or use "Sign in with Google" instead.
+
+## Updating an older bridge
+
+Bridges set up before Inbox Hub 0.11 can't edit Slides or Docs. Replace both files with the new ones (setup page copy buttons), Save, run `createInboxHubKey` and allow the new access, then **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy**. The URL stays the same; paste the new key on the setup page.
 
 ## One-click template (for sellers)
 

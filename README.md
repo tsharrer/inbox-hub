@@ -51,7 +51,9 @@ The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude d
 | `send_email` | Send, only for inboxes you allowed, and only with explicit confirmation |
 | `drive_search`, `drive_shared_drives` | Find files and folders in Google Drive, including shared drives, for one or all Google accounts |
 | `drive_read_file` | Read a Google Doc (as Markdown), Sheet (as CSV), Slides or text file, or list a folder |
-| `drive_create_file`, `drive_copy_file`, `drive_move_file` | Create Docs, Sheets, folders and files; copy from templates; move or rename, in My Drive or a shared drive |
+| `drive_create_file`, `drive_copy_file`, `drive_move_file` | Create Docs, Sheets, folders and files; copy from templates; convert PowerPoint, Word and Excel to Google; move or rename, in My Drive or a shared drive |
+| `slides_read`, `slides_edit` | Read a Google Slides deck and edit it in place: text, speaker notes, add, duplicate, move or remove slides, images (Drive bridge) |
+| `docs_edit` | Edit a Google Doc in place: replace text, add sections, or rewrite it from Markdown (Drive bridge) |
 
 Google Drive connects in one of two ways. The easy one: on the setup page, click **Add Google Drive** under an inbox and set up the [Drive bridge](drive-bridge/README.md), a tiny script in your own Google account (like an app password; no Google Cloud project). Or connect the inbox with **Sign in with Google**, which includes Drive (turn on the Google Drive API in your Google Cloud project).
 
