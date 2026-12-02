@@ -1,10 +1,7 @@
 // Who offers hosting for this copy of Orbit (shown on the setup page under
 // "Where Orbit runs"). Change this if you resell or give away Orbit;
 // set it to null to hide the hosted option.
-export const HOSTED_BY = {
-  name: 'Better Monday',
-  contact: 'hello@bettermondayservices.com',
-};
+export const HOSTED_BY = null; // Better Monday doesn't host Orbit for buyers or set it up for them.
 
 // Where this copy checks for new versions with the buyer's license key. Only the key, the
 // version number and how it's installed (desktop or cloud) are sent; never anything about inboxes.

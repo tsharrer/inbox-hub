@@ -11,7 +11,7 @@ Orbit was built for Claude, but it speaks MCP, the open standard that ChatGPT an
 | Perplexity Mac app, without Orbit Cloud | Orbit on this Mac, added as a local connector | The Perplexity app from the Mac App Store, and Node.js 18+ |
 | Claude | Unchanged: the desktop installer, or Orbit Cloud | See [README.md](README.md) |
 
-ChatGPT and Perplexity can't start a program on your computer from the web, so for them Orbit has to run as **Orbit Cloud**: self-hosted free on your own Cloudflare account, or hosted for you. Set that up first with [cloud/README.md](cloud/README.md). You get one connector address, like `https://inbox-hub.<you>.workers.dev/mcp`, and you can add that same address to Claude, ChatGPT and Perplexity at the same time.
+ChatGPT and Perplexity can't start a program on your computer from the web, so for them Orbit has to run as **Orbit Cloud**: self-hosted free on your own Cloudflare account. Set that up first with [cloud/README.md](cloud/README.md). You get one connector address, like `https://inbox-hub.<you>.workers.dev/mcp`, and you can add that same address to Claude, ChatGPT and Perplexity at the same time.
 
 Either way, connect your inboxes first on the Orbit setup page on a Mac or Windows computer (`node bin/inbox-hub.mjs` from this folder).
 
