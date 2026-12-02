@@ -15,8 +15,10 @@ import { checkNow, installDesktopUpdate, setLicense, updateStatus } from './upda
 
 const SETUP_PAGE = readFileSync(new URL('./setup-page.html', import.meta.url), 'utf8');
 // The Drive bridge script the owner pastes into Apps Script (or copies from the template).
-const DRIVE_BRIDGE_CODE = readFileSync(new URL('../drive-bridge/DriveBridge.gs', import.meta.url), 'utf8');
-const DRIVE_BRIDGE_MANIFEST = readFileSync(new URL('../drive-bridge/appsscript.json', import.meta.url), 'utf8');
+// The free edition ships without it (Drive is in the full version only).
+const optionalFile = (path) => { try { return readFileSync(new URL(path, import.meta.url), 'utf8'); } catch { return null; } };
+const DRIVE_BRIDGE_CODE = optionalFile('../drive-bridge/DriveBridge.gs');
+const DRIVE_BRIDGE_MANIFEST = optionalFile('../drive-bridge/appsscript.json');
 
 const MAX_BODY = 256 * 1024;
 

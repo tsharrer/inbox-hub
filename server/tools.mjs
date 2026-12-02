@@ -10,10 +10,16 @@ import { emailsIn, findFollowUps, looksAutomated, noiseSummary, pickTimeZone, va
 import { setRules, setSnippet, setVips } from './preferences.mjs';
 import { createUpdateNotifier, licenseFrom } from './updates.mjs';
 import { driveTools } from './drive-tools.mjs';
+import { EDITION } from './edition.mjs';
+import { editionInfo, toolsForEdition } from './plan.mjs';
 
 const MAX_BODY_CHARS = 20_000;
 
-export function createTools({ fetchImpl, connect, now = () => new Date(), env = process.env, openSetup = true, install = 'desktop', updates } = {}) {
+export function createTools({ edition = EDITION, ...options } = {}) {
+  return toolsForEdition(allTools({ ...options, edition }), edition);
+}
+
+function allTools({ fetchImpl, connect, now = () => new Date(), env = process.env, openSetup = true, install = 'desktop', updates, edition } = {}) {
   const updateNotice = createUpdateNotifier({ install, fetchImpl, ...(updates !== undefined ? { updates } : {}) });
   const gmailCache = new Map();
   const outlookCache = new Map();
@@ -180,7 +186,8 @@ export function createTools({ fetchImpl, connect, now = () => new Date(), env = 
       handler: async () => {
         const config = loadConfig();
         const update = await updateNotice(licenseFrom(config, env)).catch(() => null);
-        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), vips: config.vips ?? [], house_rules: config.rules ?? [], snippets: config.snippets ?? [], time_zone: pickTimeZone(config.timeZone, env.INBOX_HUB_TIME_ZONE), config_file: configPath(), ...(update ? { update } : {}) };
+        const plan = editionInfo(edition);
+        return { inboxes: config.accounts.map(publicAccount), daily_report: publicDailyReport(config), vips: config.vips ?? [], house_rules: config.rules ?? [], snippets: config.snippets ?? [], time_zone: pickTimeZone(config.timeZone, env.INBOX_HUB_TIME_ZONE), config_file: configPath(), ...(update ? { update } : {}), ...(plan ? { plan } : {}) };
       },
     },
     {
