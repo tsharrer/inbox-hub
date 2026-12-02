@@ -29,8 +29,13 @@ Nothing runs in the background and nothing is sent without your approval.
 | Claude app on iPhone or iPad | No | Yes |
 | Claude app on Android | No | Yes |
 | With your computer off | No | Yes |
+| ChatGPT (web, desktop, phone) | No | Yes |
+| Perplexity (web, desktop) | No | Yes |
+| Perplexity Mac app | Yes, as a local connector | Yes |
 
 The installer (`inbox-hub.mcpb`) runs on your own computer, so only the Claude desktop app (and Claude Code) on that computer can use it. Phones and the web can't run it: to use your inboxes there, run **Inbox Hub Cloud**, self-hosted free on your own Cloudflare account or hosted by your provider. You add it once at [claude.ai → Settings → Connectors](https://claude.ai/settings/connectors) and it then shows up in Claude on the web, desktop, iPhone, iPad and Android. See [cloud/README.md](cloud/README.md).
+
+**ChatGPT and Perplexity** can use Inbox Hub too: add the same Inbox Hub Cloud address there, or run it locally in the Perplexity Mac app (`inbox-hub local-command` prints what to paste). Step by step: [CHATGPT-AND-PERPLEXITY.md](CHATGPT-AND-PERPLEXITY.md).
 
 ## Tools Claude gets
 

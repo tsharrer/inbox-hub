@@ -69,13 +69,47 @@ describe('inbox cloud', () => {
   });
   after(() => imap.server.close());
 
-  test('only Claude callback addresses can register', () => {
+  test('only Claude, ChatGPT and Perplexity callback addresses can register', () => {
     assert.equal(allowedRedirect('https://claude.ai/api/mcp/auth_callback'), true);
     assert.equal(allowedRedirect('https://claude.com/api/mcp/auth_callback'), true);
+    assert.equal(allowedRedirect('https://chatgpt.com/connector_platform_oauth_redirect'), true);
+    assert.equal(allowedRedirect('https://chatgpt.com/connector/oauth/abc123'), true);
+    assert.equal(allowedRedirect('https://www.perplexity.ai/rest/connections/oauth_callback'), true);
+    assert.equal(allowedRedirect('https://enterprise.perplexity.ai/rest/connections/oauth_callback'), true);
     assert.equal(allowedRedirect('http://localhost:53123/callback'), true);
     assert.equal(allowedRedirect('https://evil.test/cb'), false);
     assert.equal(allowedRedirect('https://claude.ai.evil.test/cb'), false);
+    assert.equal(allowedRedirect('https://chatgpt.com.evil.test/cb'), false);
+    assert.equal(allowedRedirect('https://evilperplexity.ai/cb'), false);
+    assert.equal(allowedRedirect('http://chatgpt.com/connector_platform_oauth_redirect'), false);
+    assert.equal(allowedRedirect('https://user:pw@chatgpt.com/connector_platform_oauth_redirect'), false);
   });
+
+  for (const [app, redirect] of [['ChatGPT', 'https://chatgpt.com/connector_platform_oauth_redirect'], ['Perplexity', 'https://www.perplexity.ai/rest/connections/oauth_callback']]) {
+    test(`${app} can sign in and list the tools`, async () => {
+      const reg = await call('/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [redirect] }) });
+      assert.equal(reg.status, 201);
+      const { client_id: clientId, client_name: name, token_endpoint_auth_method: method } = await reg.json();
+      assert.equal(name, app);
+      assert.equal(method, 'none');
+      const verifier = b64u(randomBytes(32));
+      const params = { response_type: 'code', client_id: clientId, redirect_uri: redirect, state: 's', code_challenge: b64u(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', resource: `${origin}/mcp` };
+      const page = await call(`/authorize?${new URLSearchParams(params)}`);
+      assert.match(await page.text(), new RegExp(`${app} wants`));
+      assert.match(page.headers.get('content-security-policy'), new RegExp(`form-action 'self' ${new URL(redirect).origin.replace(/\./g, '\\.')};`));
+      const ok = await call('/authorize', { method: 'POST', body: new URLSearchParams({ ...params, passphrase: env.OWNER_PASSPHRASE }), redirect: 'manual' });
+      const back = new URL(ok.headers.get('location'));
+      assert.equal(back.origin + back.pathname, redirect);
+      const tok = await (await call('/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code'), client_id: clientId, redirect_uri: redirect, code_verifier: verifier }) })).json();
+      const list = await (await call('/mcp', { method: 'POST', headers: { authorization: `Bearer ${tok.access_token}`, accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json();
+      const names = list.result.tools.map((t) => t.name);
+      assert.ok(names.includes('search_email') && names.includes('draft_email'));
+      // ChatGPT asks before any tool not marked read-only, so every read tool must say so.
+      for (const t of list.result.tools) {
+        if (/^(list_|search_|recent_|read_|calendar_|triage_|follow_|noise_|drive_search|drive_read|drive_shared)/.test(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
+      }
+    });
+  }
 
   test('signed tokens reject tampering, wrong type and expiry', async () => {
     const t = await sign(env.SIGNING_KEY, { typ: 'access', exp: 2e9 });

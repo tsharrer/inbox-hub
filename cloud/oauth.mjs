@@ -1,5 +1,5 @@
-// Minimal OAuth 2.1 for one owner, so Claude (web, desktop, phone) can connect as a
-// custom connector. Stateless: every client id, code and token is an HMAC-signed blob,
+// Minimal OAuth 2.1 for one owner, so Claude, ChatGPT or Perplexity (web, desktop, phone)
+// can connect as a custom connector. Stateless: every client id, code and token is an HMAC-signed blob,
 // so the Worker needs no database. Rotating SIGNING_KEY signs everyone out.
 
 // Web Crypto: global in browsers, Workers and Node 19+; from node:crypto on Node 18.
@@ -51,11 +51,31 @@ export async function sameSecret(a, b) {
   return diff === 0 && x.length === y.length;
 }
 
-// Claude's connector callbacks, plus loopback addresses for Claude Code on a computer.
+// The AI apps' connector callbacks (Claude, ChatGPT, Perplexity), plus loopback addresses
+// for Claude Code or another app on a computer. Hosts are matched exactly, never by suffix
+// alone, so look-alike domains such as claude.ai.evil.test can't register.
+const CALLBACK_HOSTS = new Set([
+  'claude.ai', 'claude.com', // Claude: /api/mcp/auth_callback
+  'chatgpt.com', 'chat.openai.com', // ChatGPT: /connector_platform_oauth_redirect
+  'perplexity.ai', 'www.perplexity.ai', 'enterprise.perplexity.ai', // Perplexity: /rest/connections/oauth_callback
+]);
+
 export function allowedRedirect(uri) {
   let url;
   try { url = new URL(uri); } catch { return false; }
-  if (url.protocol === 'https:' && ['claude.ai', 'claude.com'].includes(url.hostname)) return true;
+  if (url.username || url.password) return false;
+  if (url.protocol === 'https:' && CALLBACK_HOSTS.has(url.hostname)) return true;
   if (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)) return true;
   return false;
+}
+
+// A readable name for the sign-in page when the app didn't send one.
+export function appNameFor(uri) {
+  let host = '';
+  try { host = new URL(uri).hostname; } catch { return 'Your AI app'; }
+  if (host === 'claude.ai' || host === 'claude.com') return 'Claude';
+  if (host === 'chatgpt.com' || host === 'chat.openai.com') return 'ChatGPT';
+  if (host.endsWith('perplexity.ai')) return 'Perplexity';
+  if (host === 'localhost' || host === '127.0.0.1') return 'An app on your computer';
+  return 'Your AI app';
 }

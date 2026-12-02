@@ -13,7 +13,7 @@ import { writeZip } from '../server/zip.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const whiteLabel = process.argv.includes('--white-label');
-const INCLUDE = ['LICENSE', 'README.md', 'package.json', 'bin', 'server', 'cloud'];
+const INCLUDE = ['LICENSE', 'README.md', 'CHATGPT-AND-PERPLEXITY.md', 'package.json', 'bin', 'server', 'cloud'];
 const SELLER = /better\s*monday|bettermonday/i;
 
 export const UNBRANDED_BRANDING = `// No hosting provider and no update checks for this copy: the setup page offers this computer
