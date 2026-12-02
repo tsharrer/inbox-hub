@@ -1,6 +1,6 @@
 {
   "name": "inbox-hub",
-  "version": "0.12.0",
+  "version": "0.14.0",
   "description": "Your email chief of staff: connect every inbox and calendar to Claude at once (Gmail, Outlook, any IMAP). Daily report, follow-ups, VIPs, smart sorting and noise cleanup; sends only from inboxes you allow.",
   "author": {
     "name": "Better Monday Services",

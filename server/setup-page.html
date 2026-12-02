@@ -523,7 +523,7 @@
     connect.addEventListener('click', function () { save({ label: inbox.label, url: url.value, key: key.value }); });
     remove.addEventListener('click', function () { save({ label: inbox.label, url: '' }); });
     return el('div', { style: 'grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;margin-top:4px' }, [
-      el('p', { class: 'sub', style: 'font-size:14px;margin:0', text: 'Let Claude find, read, create and organize files in this account\'s Google Drive and shared drives. A small script runs in your own Google account; it never deletes files or changes sharing. About 3 minutes, once.' }),
+      el('p', { class: 'sub', style: 'font-size:14px;margin:0', text: 'Let Claude find, read, create and organize files in this account\'s Google Drive and shared drives, and edit its Docs, Sheets, Slides, Forms and Calendar. A small script runs in your own Google account; it never deletes files or changes sharing. About 3 minutes, once.' }),
       steps,
       el('div', { class: 'row' }, [url, key, connect, remove])
     ]);

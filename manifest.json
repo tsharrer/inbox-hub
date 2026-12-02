@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "inbox-hub",
   "display_name": "Inbox Hub",
-  "version": "0.12.0",
+  "version": "0.14.0",
   "description": "Your email chief of staff in Claude: every inbox and calendar at once (Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and any IMAP), plus Google Drive, with daily reports, follow-ups, VIPs and cleanup.",
-  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. Add Google Drive to any Google inbox with a small script in your own Google account (or Sign in with Google): Claude can find, read, create, copy and move files and folders, including in shared drives. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
+  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. Add Google Drive to any Google inbox with a small script in your own Google account (or Sign in with Google): Claude can find, read, create, copy and move files and folders, including in shared drives, and edit Google Docs, Sheets, Slides, Forms and Calendar events. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
   "author": {
     "name": "Better Monday Services",
     "url": "https://bettermondayservices.com"
@@ -117,6 +117,26 @@
     {
       "name": "docs_edit",
       "description": "Edit a Google Doc: replace text, add sections or rewrite it"
+    },
+    {
+      "name": "sheets_read",
+      "description": "Read a Google Sheet's tabs and cells"
+    },
+    {
+      "name": "sheets_edit",
+      "description": "Edit a Google Sheet: write cells and formulas, add rows, manage tabs"
+    },
+    {
+      "name": "forms_read",
+      "description": "Read a Google Form's questions and responses"
+    },
+    {
+      "name": "forms_edit",
+      "description": "Create or edit a Google Form"
+    },
+    {
+      "name": "calendar_edit",
+      "description": "Add, move or cancel Google Calendar events"
     }
   ],
   "keywords": [

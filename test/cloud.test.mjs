@@ -106,7 +106,7 @@ describe('inbox cloud', () => {
       assert.ok(names.includes('search_email') && names.includes('draft_email'));
       // ChatGPT asks before any tool not marked read-only, so every read tool must say so.
       for (const t of list.result.tools) {
-        if (/^(list_|search_|recent_|read_|calendar_|triage_|follow_|noise_|drive_search|drive_read|drive_shared)/.test(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
+        if (['list_inboxes', 'search_email', 'recent_email', 'read_email', 'read_thread', 'calendar_events', 'triage_email', 'follow_ups', 'noise_report', 'drive_search', 'drive_read_file', 'drive_shared_drives'].includes(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
       }
     });
   }
