@@ -4,6 +4,7 @@ export const FOLDER = 'application/vnd.google-apps.folder';
 export const GOOGLE_TYPES = {};
 export const MAX_CREATE_CHARS = 0;
 export const BRIDGE_URL = /^$/;
+export const GOOGLE_DRIVE_SCOPES = [];
 export class DriveClient { constructor() { throw new Error(PAID); } }
 export function checkBridge() { throw new Error(PAID); }
 export async function bridgeCall() { throw new Error(PAID); }

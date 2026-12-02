@@ -23,11 +23,17 @@ const REPLACE = {
   'server/drive-tools.mjs': 'drive-tools.mjs',
   'server/providers/drive.mjs': 'drive.mjs',
   'server/providers/caldav.mjs': 'caldav.mjs',
+  'server/providers/calendars.mjs': 'calendars.mjs',
+  'server/calendar-tools.mjs': 'calendar-tools.mjs',
   'README.md': 'README.md',
 };
 // Full-version code that must never appear in the free build.
 const PAID_ONLY = ['server/ics.mjs'];
-const PAID_MARKERS = [/slides_edit|sheets_edit|forms_edit|docs_edit|calendar_edit/, /googleapis\.com\/drive\/v3\/files/, /BEGIN:VCALENDAR|REPORT.*calendar-query/];
+const PAID_MARKERS = [
+  /slides_edit|sheets_edit|forms_edit|docs_edit|calendar_edit|name: 'calendar_events'/,
+  /googleapis\.com\/drive|auth\/drive|calendar\/v3|auth\/calendar|calendarView|Calendars\.Read/,
+  /BEGIN:VCALENDAR|calendar-query|expandEvents/,
+];
 
 function walk(path) {
   if (statSync(path).isDirectory()) return readdirSync(path).sort().flatMap((name) => walk(join(path, name)));
@@ -40,6 +46,9 @@ export function buildFree(out = join(root, 'dist', 'free')) {
   for (const name of COPY) cpSync(join(root, name), join(out, name), { recursive: true });
   for (const name of PAID_ONLY) rmSync(join(out, name), { force: true });
   for (const [target, stub] of Object.entries(REPLACE)) writeFileSync(join(out, target), readFileSync(join(stubs, stub)));
+  // Setup page text about calendars and Drive is marked <!--full-->...<!--/full--> and cut out here.
+  const page = join(out, 'server', 'setup-page.html');
+  writeFileSync(page, readFileSync(page, 'utf8').replace(/<!--full-->[\s\S]*?<!--\/full-->/g, ''));
 
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const description = 'Every email inbox in Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo and any IMAP. Search, triage, follow-ups and drafts in your voice, labeled by inbox. Sign-ins stay on your computer.';

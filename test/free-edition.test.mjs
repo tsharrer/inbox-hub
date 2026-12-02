@@ -36,6 +36,10 @@ test('free build: no paid code, and the server it ships lists only email tools',
   for (const gone of ['cloud', 'drive-bridge', 'server/ics.mjs', 'test', 'scripts']) assert.ok(!existsSync(join(out, gone)), `${gone} leaked`);
   assert.match(readFileSync(join(out, 'server/edition.mjs'), 'utf8'), /'free'/);
   assert.doesNotMatch(readFileSync(join(out, 'server/providers/drive.mjs'), 'utf8'), /googleapis/);
+  for (const file of walk(out).filter((f) => /\.(mjs|html)$/.test(f))) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /calendar\/v3|calendarView|auth\/calendar|auth\/drive|Calendars\.Read|VCALENDAR/, `calendar or Drive code in ${file}`);
+  }
+  assert.ok(!existsSync(join(out, 'server/ics.mjs')));
   for (const file of walk(out)) assert.doesNotMatch(readFileSync(file, 'utf8'), /IHUB_LICENSE_SECRET|sk_live_|ihdb_[A-Za-z0-9]{10}/, file);
   const plugin = JSON.parse(readFileSync(join(out, '.claude-plugin/plugin.json'), 'utf8'));
   assert.equal(plugin.name, 'inbox-hub-free');

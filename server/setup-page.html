@@ -77,7 +77,7 @@
     <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#2446C9"/><rect x="20" y="12" width="34" height="23" rx="3" fill="#FCEFD3" stroke="#16202E" stroke-width="2.4"/><rect x="15" y="19" width="34" height="23" rx="3" fill="#FCEFD3" stroke="#16202E" stroke-width="2.4"/><rect x="10" y="26" width="34" height="23" rx="3" fill="#F2B33D" stroke="#16202E" stroke-width="2.4"/><path d="M12 28l15 11 15-11" fill="none" stroke="#16202E" stroke-width="2.4" stroke-linejoin="round"/></svg>
     <div>
       <h1>Inbox Hub</h1>
-      <p class="sub">Connect your email inboxes and calendars so Claude can work across all of them at once.</p>
+      <p class="sub">Connect your email inboxes<!--full--> and calendars<!--/full--> so Claude can work across all of them at once.</p>
     </div>
   </header>
 
@@ -97,7 +97,7 @@
 
   <section class="card" aria-labelledby="report-h">
     <h2 id="report-h">Your daily report</h2>
-    <p class="sub" style="margin:-6px 0 14px">Claude can put together a daily report of everything across your inboxes and calendars. Choose where it goes.</p>
+    <p class="sub" style="margin:-6px 0 14px">Claude can put together a daily report of everything across your inboxes<!--full--> and calendars<!--/full-->. Choose where it goes.</p>
     <p class="empty" id="report-empty">Connect an inbox first. The report is emailed from one of your inboxes.</p>
     <form id="form-report" hidden>
       <div class="grid2">
@@ -149,7 +149,7 @@
     <div class="panel" id="panel-google" hidden>
       <div id="google-signin" hidden>
         <h3>Sign in with Google</h3>
-        <p class="sub" style="font-size:14px;margin:-4px 0 10px">Connects email, calendar and Google Drive. Already connected with an app password? Sign in here with the same name to switch it over.</p>
+        <p class="sub" style="font-size:14px;margin:-4px 0 10px">Connects email<!--full-->, calendar and Google Drive<!--/full-->. Already connected with an app password? Sign in here with the same name to switch it over.</p>
         <form id="form-google-oauth">
           <div class="grid2">
             <div><label for="go-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="go-label" name="label" required placeholder="Personal"></div>
@@ -182,7 +182,7 @@
         <summary>Advanced: set up "Sign in with Google" on this computer</summary>
         <ol class="steps" style="margin-top:12px">
           <li>Go to <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project (any name).</li>
-          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a>, the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> and the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> for it. Drive lets Claude find, read, create and organize files in that account's Drive and shared drives.</li>
+          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a><!--full-->, the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> and the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a><!--/full--> for it.<!--full--> Drive lets Claude find, read, create and organize files in that account's Drive and shared drives.<!--/full--></li>
           <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, choose <b>Internal</b> if every inbox is in your own Workspace. Otherwise choose <b>External</b>, add your addresses as test users, then click <b>Publish app</b>. If you skip publishing, sign-ins expire every 7 days.</li>
           <li>Under <b>Clients</b>, create a client of type <b>Desktop app</b> and download its JSON file.</li>
           <li>Choose that file here:</li>
@@ -204,7 +204,7 @@
           <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener">Register an application</a> and sign in.</li>
           <li>Name it <b>Inbox Hub</b>. Under supported account types, choose <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
           <li>Under Redirect URI, choose <b>Public client/native (mobile &amp; desktop)</b> and enter <code>http://localhost</code>, then click <b>Register</b>.</li>
-          <li>Under <b>API permissions</b>, click <b>Add a permission → Microsoft Graph → Delegated</b>, then add <b>Mail.ReadWrite</b>, <b>Mail.Send</b>, <b>Calendars.Read</b>, <b>User.Read</b> and <b>offline_access</b>.</li>
+          <li>Under <b>API permissions</b>, click <b>Add a permission → Microsoft Graph → Delegated</b>, then add <b>Mail.ReadWrite</b>, <b>Mail.Send</b>, <!--full--><b>Calendars.Read</b>, <!--/full--><b>User.Read</b> and <b>offline_access</b>.</li>
           <li>Copy the <b>Application (client) ID</b> from the Overview page and paste it here:</li>
         </ol>
         <form id="form-ms-client">
@@ -334,7 +334,7 @@
     <ul style="margin:0;padding-left:20px">
       <li>"Brief me on my email from the last 24 hours."</li>
       <li>"Anything unread from customers in my Work inbox?"</li>
-      <li>"What's on my calendar this week across all my businesses?"</li>
+<!--full-->      <li>"What's on my calendar this week across all my businesses?"</li><!--/full-->
       <li>"Draft a reply to the newest quote request."</li>
     </ul>
     <p class="sub" style="margin-top:10px;font-size:14px">Claude saves drafts in the right inbox for you to review. It can only send from an inbox you switch to "Claude may send", and even then only after you approve each email. Your daily report goes only where you chose under Your daily report.</p>

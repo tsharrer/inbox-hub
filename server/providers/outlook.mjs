@@ -2,13 +2,14 @@
 // Microsoft no longer allows password (basic) auth for IMAP on these, so OAuth is the only route.
 
 import { htmlToText } from '../mime.mjs';
+import { MS_CALENDAR_SCOPES, outlookEvents } from './calendars.mjs';
 import { tokenize } from '../query.mjs';
 import { addressList, bareAddress } from '../mime.mjs';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me';
 export const MS_AUTH_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
 export const MS_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-export const MS_SCOPES = ['offline_access', 'User.Read', 'Mail.ReadWrite', 'Mail.Send', 'Calendars.Read'];
+export const MS_SCOPES = ['offline_access', 'User.Read', 'Mail.ReadWrite', 'Mail.Send', ...MS_CALENDAR_SCOPES];
 const SUMMARY_FIELDS = 'id,conversationId,from,toRecipients,subject,receivedDateTime,bodyPreview,isRead,parentFolderId';
 
 export class OutlookProvider {
@@ -191,25 +192,8 @@ export class OutlookProvider {
     return { to: input.to, subject: input.subject };
   }
 
-  async events({ from, to }) {
-    const params = new URLSearchParams({
-      startDateTime: from.toISOString(), endDateTime: to.toISOString(), $top: '250', $orderby: 'start/dateTime',
-      $select: 'id,subject,start,end,isAllDay,location,organizer,attendees,bodyPreview,webLink,isCancelled',
-    });
-    const data = await this.api(`/calendarView?${params}`, { headers: { Prefer: 'outlook.timezone="UTC"' } });
-    return (data.value ?? []).filter((e) => !e.isCancelled).map((e) => ({
-      uid: e.id,
-      calendar: 'Calendar',
-      title: e.subject || '(no title)',
-      start: new Date(`${e.start.dateTime.replace(/Z$/, '')}Z`),
-      end: new Date(`${e.end.dateTime.replace(/Z$/, '')}Z`),
-      all_day: Boolean(e.isAllDay),
-      location: e.location?.displayName || '',
-      description: e.bodyPreview || '',
-      organizer: e.organizer?.emailAddress?.address || '',
-      attendees: (e.attendees ?? []).map((a) => ({ email: a.emailAddress?.address, name: a.emailAddress?.name || '', status: a.status?.response || '' })),
-      url: e.webLink || '',
-    }));
+  async events(range) {
+    return outlookEvents(this, range);
   }
 
   async close() {}

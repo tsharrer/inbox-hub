@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { findAccount, loadConfig, publicAccount, publicDailyReport, saveConfig, slugify } from './config.mjs';
 import { GMAIL_SCOPES, GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL } from './providers/gmail.mjs';
-import { DriveClient, bridgeFetch, checkBridge } from './providers/drive.mjs';
+import { bridgeOwner, checkBridge } from './providers/drive.mjs';
 import { ImapProvider } from './providers/imap.mjs';
 import { MS_AUTH_URL, MS_SCOPES, MS_TOKEN_URL } from './providers/outlook.mjs';
 import { createTools } from './tools.mjs';
@@ -347,9 +347,7 @@ export async function setDriveBridge(label, { url, key } = {}, { fetchImpl = glo
     return { inbox: publicAccount(account), status: 'Drive bridge removed.' };
   }
   const bridge = checkBridge({ url, key });
-  const drive = new DriveClient({ fetch: bridgeFetch(bridge, (...args) => fetchImpl(...args), account.label), label: account.label });
-  const about = await drive.request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
-  const driveEmail = about.user?.emailAddress ?? '';
+  const driveEmail = await bridgeOwner(bridge, (...args) => fetchImpl(...args), account.label);
   const fresh = loadConfig();
   const stored = findAccount(fresh, label);
   stored.driveBridge = { ...bridge, ...(driveEmail ? { email: driveEmail } : {}) };
