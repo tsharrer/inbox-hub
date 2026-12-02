@@ -3,8 +3,8 @@
   "name": "inbox-hub",
   "display_name": "Inbox Hub",
   "version": "0.10.0",
-  "description": "Your email chief of staff in Claude: every inbox and calendar at once (Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and any IMAP), with daily reports, follow-ups, VIPs and cleanup.",
-  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
+  "description": "Your email chief of staff in Claude: every inbox and calendar at once (Gmail, Outlook/Microsoft 365, iCloud, Yahoo, Zoho and any IMAP), plus Google Drive, with daily reports, follow-ups, VIPs and cleanup.",
+  "long_description": "Inbox Hub turns Claude into your email chief of staff. It sorts what needs you, tracks emails nobody answered, puts VIPs first, finds the newsletters to drop, and drafts in your voice across all of your inboxes, and see every connected calendar, at once, with every email labeled by the inbox it came from. Google accounts connected with Sign in with Google also bring their Google Drive: Claude can find, read, create, copy and move files and folders, including in shared drives. After installing, ask Claude to \"open Inbox Hub setup\" to connect inboxes on a simple page with step-by-step instructions. Sign-ins are saved only on your computer. Every inbox starts as drafts only; you choose which inboxes Claude may send from, and it still asks before each email.",
   "author": {
     "name": "Better Monday Services",
     "url": "https://bettermondayservices.com"
