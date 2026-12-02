@@ -232,7 +232,7 @@ export async function bridgeCall({ url, key }, fetchImpl, label, payload) {
   return reply;
 }
 
-const OLD_BRIDGE = (label) => `The Drive bridge for "${label}" is an older version without Docs and Slides editing. Update it: open the Apps Script project, replace the script and appsscript.json with the new ones (copy buttons under Add Google Drive on the setup page), Save, run createInboxHubKey, then Deploy > Manage deployments > edit > Version: New version > Deploy, and paste the new key on the setup page.`;
+const OLD_BRIDGE = (label) => `The Drive bridge for "${label}" is an older version without this kind of editing (Docs, Sheets, Slides, Forms or Calendar). Update it: open the Apps Script project, replace the script and appsscript.json with the new ones (copy buttons under Add Google Drive on the setup page), Save, run createInboxHubKey, then Deploy > Manage deployments > edit > Version: New version > Deploy, and paste the new key on the setup page.`;
 
 export function bridgeFetch(bridge, fetchImpl, label) {
   return async (target, { method = 'GET', headers = {}, body } = {}) => {
@@ -255,8 +255,9 @@ export async function bridgeEdit(bridge, fetchImpl, label, action, op, args) {
   try { body = JSON.parse(reply.body ?? '{}'); } catch { body = {}; }
   if (Number(reply.status) >= 400) {
     const message = body.error?.message || 'request failed';
-    if (/not found|does not exist|no item with the given id/i.test(message)) throw new Error(`That file isn't in "${label}"'s Drive, or isn't a Google ${action === 'slides' ? 'Slides deck' : 'Doc'}. Find it with drive_search; a PowerPoint or Word file must be converted first (drive_copy_file with convert: true).`);
-    throw new Error(`Google ${action === 'slides' ? 'Slides' : 'Docs'}: ${message}`);
+    const kind = { slides: 'Slides', docs: 'Docs', sheets: 'Sheets', forms: 'Forms', calendar: 'Calendar' }[action];
+    if (action !== 'calendar' && /not found|does not exist|is missing|no item with the given id/i.test(message)) throw new Error(`That file isn't in "${label}"'s Drive, or isn't a Google ${{ Slides: 'Slides deck', Docs: 'Doc', Sheets: 'Sheet', Forms: 'Form' }[kind]}. Find it with drive_search; a PowerPoint, Word or Excel file must be converted first (drive_copy_file with convert: true).`);
+    throw new Error(`Google ${kind}: ${message}`);
   }
   return body;
 }
