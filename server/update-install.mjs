@@ -3,10 +3,10 @@
 // can't replace themselves silently, so the user always clicks Install in Claude.
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
-import { loadConfig, saveConfig } from './config.mjs';
+import { configDir, loadConfig, saveConfig } from './config.mjs';
 import { UPDATES } from './branding.mjs';
 import { VERSION } from './version.mjs';
 import { checkForUpdate, licenseFrom, maskLicenseKey, normalizeLicenseKey } from './updates.mjs';
@@ -107,4 +107,41 @@ export async function fetchCloudUpdate({ fetchImpl, into, previous, force = fals
     keptConfig = old;
   }
   return { folder: target, version: check.latest, kept_settings_from: keptConfig, changes: check.changes ?? [] };
+}
+
+// The installer a buyer downloads from the welcome page carries license.json, so Orbit saves the
+// key on first run and the buyer never has to paste it. Does nothing once a key is saved.
+export function adoptBundledLicense({ file = new URL('../license.json', import.meta.url) } = {}) {
+  try {
+    const config = loadConfig();
+    if (config.license || !existsSync(file)) return null;
+    const key = normalizeLicenseKey(JSON.parse(readFileSync(file, 'utf8')).license);
+    if (!key) return null;
+    config.license = key;
+    saveConfig(config);
+    return key;
+  } catch {
+    return null; // never let this get in the way of email
+  }
+}
+
+// After an upgrade, the free plugin and the full version can both be installed. The full version
+// leaves a note each time it starts; the free one then steps aside so tools aren't listed twice.
+const FULL_MARKER = 'full-version.json';
+const MARKER_DAYS = 14;
+
+export function markFullInstalled(version = VERSION) {
+  try {
+    mkdirSync(configDir(), { recursive: true });
+    writeFileSync(join(configDir(), FULL_MARKER), `${JSON.stringify({ version, at: new Date().toISOString() })}\n`);
+  } catch { /* best effort */ }
+}
+
+export function fullVersionInstalled(now = Date.now()) {
+  try {
+    const path = join(configDir(), FULL_MARKER);
+    return now - statSync(path).mtimeMs < MARKER_DAYS * 86400e3;
+  } catch {
+    return false;
+  }
 }

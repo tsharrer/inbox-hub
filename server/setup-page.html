@@ -152,7 +152,7 @@
         <p class="sub" style="font-size:14px;margin:-4px 0 10px">Connects email<!--full-->, calendar and Google Drive<!--/full-->. Already connected with an app password? Sign in here with the same name to switch it over.</p>
         <form id="form-google-oauth">
           <div class="grid2">
-            <div><label for="go-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="go-label" name="label" required placeholder="Personal"></div>
+            <div><label for="go-label">Name for this inbox <span class="hint">(optional, like the business name)</span></label><input id="go-label" name="label" placeholder="Personal"></div>
             <div><label for="go-email">Email address <span class="hint">(optional)</span></label><input id="go-email" name="email" type="email" placeholder="you@business.com"></div>
           </div>
           <div class="actions"><button class="primary" type="submit">Sign in with Google</button></div>
@@ -170,7 +170,7 @@
       <p class="note">Google Workspace: if the App passwords page says it isn't available, your Workspace admin has to allow 2-Step Verification and app passwords in the Google Admin console first.</p>
       <form id="form-google-app" data-preset="gmail">
         <div class="grid2">
-          <div><label for="ga-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="ga-label" name="label" required placeholder="My Shop"></div>
+          <div><label for="ga-label">Name for this inbox <span class="hint">(optional, like the business name)</span></label><input id="ga-label" name="label" placeholder="My Shop"></div>
           <div><label for="ga-email">Email address</label><input id="ga-email" name="email" type="email" required placeholder="hello@business.com"></div>
         </div>
         <label for="ga-pass">App password</label><input id="ga-pass" name="password" type="password" required autocomplete="off" placeholder="abcd efgh ijkl mnop">
@@ -217,12 +217,13 @@
         <h3>Sign in with Microsoft</h3>
         <form id="form-ms-oauth">
           <div class="grid2">
-            <div><label for="mo-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="mo-label" name="label" required placeholder="Work"></div>
+            <div><label for="mo-label">Name for this inbox <span class="hint">(optional, like the business name)</span></label><input id="mo-label" name="label" placeholder="Work"></div>
             <div><label for="mo-email">Email address <span class="hint">(optional)</span></label><input id="mo-email" name="email" type="email" placeholder="you@business.com"></div>
           </div>
           <div class="actions"><button class="primary" type="submit">Sign in with Microsoft</button></div>
           <div class="msg" hidden></div>
         </form>
+        <p class="sub" style="font-size:13px;margin-top:10px">Work account says an admin has to approve Orbit? Ask your IT admin, or <a href="#" id="ms-own-app">use your own Microsoft app instead</a> (about 5 minutes).</p>
       </div>
     </div>
 
@@ -260,7 +261,7 @@
       </div>
       <form id="form-other">
         <div class="grid2">
-          <div><label for="ot-label">Name for this inbox <span class="hint">(like the business name)</span></label><input id="ot-label" name="label" required placeholder="My Shop"></div>
+          <div><label for="ot-label">Name for this inbox <span class="hint">(optional, like the business name)</span></label><input id="ot-label" name="label" placeholder="My Shop"></div>
           <div><label for="ot-email">Email address</label><input id="ot-email" name="email" type="email" required placeholder="you@business.com"></div>
         </div>
         <label for="ot-pass">App password</label><input id="ot-pass" name="password" type="password" required autocomplete="off">
@@ -767,6 +768,12 @@
 
   document.getElementById('test-all').addEventListener('click', function () {
     Array.prototype.forEach.call(document.querySelectorAll('.inbox .row button:first-child'), function (b) { b.click(); });
+  });
+
+  document.getElementById('ms-own-app').addEventListener('click', function (event) {
+    event.preventDefault();
+    document.getElementById('ms-setup').hidden = false;
+    document.getElementById('ms-signin').hidden = true;
   });
 
   function isFree() { return (state.updates || {}).edition === 'free'; }

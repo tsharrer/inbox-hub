@@ -5,8 +5,9 @@ import { createInterface } from 'node:readline';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-export function createMcpServer({ name, version, instructions, tools }) {
-  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+// tools: an array, or a function returning one (checked on every request).
+export function createMcpServer({ name, version, instructions, tools: toolSource }) {
+  const current = () => (typeof toolSource === 'function' ? toolSource() : toolSource);
 
   async function handle(message) {
     const { id, method, params } = message;
@@ -24,7 +25,7 @@ export function createMcpServer({ name, version, instructions, tools }) {
         return {};
       case 'tools/list':
         return {
-          tools: tools.map(({ name: toolName, description, inputSchema, annotations }) => ({
+          tools: current().map(({ name: toolName, description, inputSchema, annotations }) => ({
             name: toolName,
             description,
             inputSchema,
@@ -32,7 +33,7 @@ export function createMcpServer({ name, version, instructions, tools }) {
           })),
         };
       case 'tools/call': {
-        const tool = byName.get(params?.name);
+        const tool = current().find((t) => t.name === params?.name);
         if (!tool) throw rpcError(-32602, `Unknown tool: ${params?.name}`);
         try {
           const result = await tool.handler(params.arguments ?? {});
