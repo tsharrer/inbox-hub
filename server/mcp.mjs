@@ -56,7 +56,9 @@ export function createMcpServer({ name, version, instructions, tools: toolSource
       output.on('error', () => process.exit(0));
       let pending = 0;
       let closed = false;
-      const maybeExit = () => { if (closed && pending === 0 && input === process.stdin) process.exit(0); };
+      // Exit only after stdout has flushed: on macOS a pipe write is asynchronous, so exiting at once
+      // could drop the last replies.
+      const maybeExit = () => { if (closed && pending === 0 && input === process.stdin) output.write('', () => process.exit(0)); };
       lines.on('close', () => { closed = true; maybeExit(); });
       const write = (payload) => output.write(`${JSON.stringify(payload)}\n`);
       lines.on('line', async (line) => {
