@@ -26,6 +26,7 @@ function fakeDrive({ scopeError = false, apiDisabled = false } = {}) {
     doc1: { id: 'doc1', name: 'Pricing', mimeType: 'application/vnd.google-apps.document', parents: ['root1'], modifiedTime: '2026-11-30T10:00:00Z', webViewLink: 'https://docs.google.com/document/d/doc1/edit' },
     sheet1: { id: 'sheet1', name: 'Budget', mimeType: 'application/vnd.google-apps.spreadsheet', parents: ['root1'], modifiedTime: '2026-11-29T10:00:00Z' },
     pdf1: { id: 'pdf1', name: 'Contract.pdf', mimeType: 'application/pdf', parents: ['root1'] },
+    deck1: { id: 'deck1', name: 'Sales deck.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', parents: ['root1'] },
     note1: { id: 'note1', name: 'notes.md', mimeType: 'text/markdown', parents: ['root1'] },
     folder1: { id: 'folder1', name: 'Better Monday', mimeType: 'application/vnd.google-apps.folder', parents: ['root1'] },
   };
@@ -174,6 +175,10 @@ describe('google drive', () => {
     const patch = drive.calls.find((c) => c.method === 'PATCH');
     assert.equal(patch.url.searchParams.get('removeParents'), 'root1');
     await assert.rejects(tool(tools, 'drive_move_file').handler({ file_id: 'doc1' }), /folder_id/);
+    const converted = await tool(tools, 'drive_copy_file').handler({ file_id: 'deck1', name: 'Sales deck', convert: true });
+    assert.equal(converted.status, 'converted');
+    assert.equal(converted.file.type, 'presentation');
+    await assert.rejects(tool(tools, 'drive_copy_file').handler({ file_id: 'pdf1', convert: true }), /can't be converted/);
   });
 
   test('explains missing Drive permission, a disabled API and app-password accounts', async () => {

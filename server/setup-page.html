@@ -444,20 +444,89 @@
           status.style.color = r.ok ? 'var(--ok)' : 'var(--bad)';
         }).catch(function (e) { status.textContent = e.message; }).finally(function () { testBtn.disabled = false; });
       });
+      var driveBtn = el('button', { text: inbox.drive_via === 'bridge' ? 'Google Drive ✓' : 'Add Google Drive' });
+      var drivePanel = drivePanelFor(inbox, status);
+      drivePanel.hidden = true;
+      driveBtn.addEventListener('click', function () { drivePanel.hidden = !drivePanel.hidden; });
+      if (inbox.provider === 'outlook') driveBtn.hidden = true;
       var row = el('div', { class: 'row' }, [
-        testBtn, renameBtn, removeBtn,
+        testBtn, renameBtn, removeBtn, driveBtn,
         el('label', { class: 'toggle', style: 'margin:0 0 0 auto;font-weight:400' }, [sendBox, document.createTextNode('Claude may send')])
       ]);
       box.appendChild(el('div', { class: 'inbox', 'data-label': inbox.label }, [
         el('div', {}, [
-          el('div', { class: 'name' }, [document.createTextNode(inbox.label), el('span', { class: 'chip', text: providerName(inbox.provider) })]),
+          el('div', { class: 'name' }, [document.createTextNode(inbox.label), el('span', { class: 'chip', text: providerName(inbox.provider) }), inbox.drive ? el('span', { class: 'chip', text: 'Drive' }) : null]),
           el('div', { class: 'addr', text: inbox.email })
         ]),
         status,
         row,
-        onlyRow
+        onlyRow,
+        drivePanel
       ]));
     });
+  }
+
+  // "Add Google Drive": the owner copies a small Apps Script (the Drive bridge) into their own
+  // Google account, deploys it as a web app and pastes its URL and key here. Like an app
+  // password: no Google Cloud project and no Google review.
+  var bridgeInfo = null;
+  function loadBridge() {
+    if (!bridgeInfo) bridgeInfo = api('/api/drive-bridge/code');
+    return bridgeInfo;
+  }
+
+  function copyButton(label, pick) {
+    var button = el('button', { type: 'button', text: label });
+    button.addEventListener('click', function () {
+      loadBridge().then(function (info) { return navigator.clipboard.writeText(pick(info)); })
+        .then(function () { button.textContent = 'Copied ✓'; setTimeout(function () { button.textContent = label; }, 2000); })
+        .catch(function (e) { button.textContent = 'Copy failed: ' + e.message; });
+    });
+    return button;
+  }
+
+  function drivePanelFor(inbox, status) {
+    var who = inbox.email ? ' while signed in to Google as ' + inbox.email : '';
+    var templateStep = el('li', {});
+    var codeSteps = [
+      el('li', {}, [document.createTextNode('Open '), el('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener', text: 'a new Apps Script project' }), document.createTextNode(who + '. Name it Inbox Hub Drive.')]),
+      el('li', {}, [document.createTextNode('Delete what is in the editor, paste the script and click Save. '), copyButton('Copy the script', function (i) { return i.code; })]),
+      el('li', {}, [document.createTextNode('Open Project Settings (the gear), tick "Show appsscript.json manifest file", go back to the editor, open appsscript.json and replace it with this. Save. '), copyButton('Copy the manifest', function (i) { return i.manifest; })]),
+      el('li', {}, [document.createTextNode('Pick createInboxHubKey next to the Run button and click Run. Allow access. If Google says the app isn\'t verified, it\'s your own copy: click Advanced, then Go to Inbox Hub Drive, then Allow. Copy the key from the execution log.')])
+    ];
+    var steps = el('ol', { class: 'steps', style: 'grid-column:1/-1;font-size:14px;margin:8px 0' }, [templateStep].concat(codeSteps).concat([
+      el('li', {}, [document.createTextNode('Click Deploy, then New deployment. Choose type Web app. Execute as: Me. Who has access: Anyone. Click Deploy and copy the Web app URL.')]),
+      el('li', {}, [document.createTextNode('Paste both here:')])
+    ]));
+    templateStep.hidden = true;
+    loadBridge().then(function (info) {
+      if (!info.template) return;
+      templateStep.hidden = false;
+      templateStep.textContent = '';
+      templateStep.appendChild(el('a', { href: info.template, target: '_blank', rel: 'noopener', text: 'Make a copy of the Inbox Hub Drive sheet' }));
+      templateStep.appendChild(document.createTextNode(who + '. In the copy, open Inbox Hub (menu) > Create my key, allow access and copy the key. If Google says the app isn\'t verified, it\'s your own copy: click Advanced, then Go to, then Allow. Then open Extensions > Apps Script for the next step.'));
+      codeSteps.forEach(function (li) { li.hidden = true; });
+    }).catch(function () {});
+    var url = el('input', { placeholder: 'https://script.google.com/macros/s/…/exec', 'aria-label': 'Web app URL', style: 'width:auto;flex:2;min-width:240px' });
+    var key = el('input', { placeholder: 'ihdb_…', 'aria-label': 'Drive key', type: 'password', autocomplete: 'off', style: 'width:auto;flex:1;min-width:180px' });
+    var connect = el('button', { class: 'primary', type: 'button', text: 'Connect Drive' });
+    var remove = el('button', { class: 'danger', type: 'button', text: 'Remove Drive' });
+    remove.hidden = inbox.drive_via !== 'bridge';
+    function save(body) {
+      connect.disabled = true; status.textContent = body.url ? 'Checking the Drive bridge…' : 'Removing…'; status.style.color = '';
+      api('/api/drive-bridge', body).then(function (r) {
+        status.textContent = r.status; status.style.color = 'var(--ok)';
+        return refresh();
+      }).catch(function (e) { status.textContent = e.message; status.style.color = 'var(--bad)'; })
+        .finally(function () { connect.disabled = false; });
+    }
+    connect.addEventListener('click', function () { save({ label: inbox.label, url: url.value, key: key.value }); });
+    remove.addEventListener('click', function () { save({ label: inbox.label, url: '' }); });
+    return el('div', { style: 'grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;margin-top:4px' }, [
+      el('p', { class: 'sub', style: 'font-size:14px;margin:0', text: 'Let Claude find, read, create and organize files in this account\'s Google Drive and shared drives. A small script runs in your own Google account; it never deletes files or changes sharing. About 3 minutes, once.' }),
+      steps,
+      el('div', { class: 'row' }, [url, key, connect, remove])
+    ]);
   }
 
   function reportText(r) {
