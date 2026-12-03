@@ -1,11 +1,11 @@
-// Who offers hosting for this copy of Orbit (shown on the setup page under
-// "Where Orbit runs"). Change this if you resell or give away Orbit;
+// Who offers hosting for this copy of Rora (shown on the setup page under
+// "Where Rora runs"). Change this if you resell or give away Rora;
 // set it to null to hide the hosted option.
-export const HOSTED_BY = null; // Better Monday doesn't host Orbit for buyers or set it up for them.
+export const HOSTED_BY = null; // Better Monday doesn't host Rora for buyers or set it up for them.
 
 // Where this copy checks for new versions with the buyer's license key. Only the key, the
 // version number and how it's installed (desktop or cloud) are sent; never anything about inboxes.
-// Set it to null in copies you give away or resell: then Orbit never checks for updates and
+// Set it to null in copies you give away or resell: then Rora never checks for updates and
 // never contacts anyone but the user's own email and calendar providers.
 export const UPDATES = {
   endpoint: 'https://bettermondayservices.com/api/inbox-hub/update',

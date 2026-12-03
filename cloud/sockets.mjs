@@ -1,5 +1,5 @@
 // Adapts Cloudflare's TCP sockets (cloudflare:sockets) to the small part of the Node
-// socket API that Orbit's IMAP and SMTP clients use: on/once, write, destroy,
+// socket API that Rora's IMAP and SMTP clients use: on/once, write, destroy,
 // setTimeout, and an `upgrade` call for SMTP STARTTLS.
 
 export class CfSocket {
@@ -68,7 +68,7 @@ export class CfSocket {
   }
 }
 
-// connect(options) as Orbit calls it: { host, port, servername } for a new
+// connect(options) as Rora calls it: { host, port, servername } for a new
 // connection, or { socket, upgrade: true } to switch an SMTP connection to TLS.
 export function createConnect(cfConnect) {
   return (options) => {

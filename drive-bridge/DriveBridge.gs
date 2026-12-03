@@ -1,18 +1,18 @@
 /**
- * Orbit Drive bridge.
+ * Rora Drive bridge.
  *
- * A tiny web app that runs in YOUR Google account and lets Orbit use your Google Drive
+ * A tiny web app that runs in YOUR Google account and lets Rora use your Google Drive
  * (find, read, create, copy and move files, including shared drives), the way an app
  * password lets it use your email. Nothing goes through anyone else's server.
  *
  * One-time setup (about 3 minutes):
- *  1. Run "createInboxHubKey" once (the Run button above, or the Orbit menu in the
+ *  1. Run "createInboxHubKey" once (the Run button above, or the Rora menu in the
  *     sheet). Allow access when Google asks. Copy the key it shows.
  *     Google may say "Google hasn't verified this app": it is your own copy, so click
  *     Advanced, then "Go to ... (unsafe)", then Allow.
  *  2. Deploy > New deployment > type Web app.
  *     Execute as: Me.   Who has access: Anyone.   Click Deploy and copy the Web app URL.
- *  3. In the Orbit setup page, under the inbox, click "Add Google Drive" and paste the
+ *  3. In the Rora setup page, under the inbox, click "Add Google Drive" and paste the
  *     URL and the key.
  *
  * Only someone with BOTH the URL and the key can use it. To cut off access, run
@@ -44,7 +44,7 @@ var ALLOWED = [
 
 function onOpen() {
   try {
-    SpreadsheetApp.getUi().createMenu('Orbit')
+    SpreadsheetApp.getUi().createMenu('Rora')
       .addItem('Create my key', 'createInboxHubKey')
       .addToUi();
   } catch (e) { /* not in a sheet */ }
@@ -61,13 +61,13 @@ function createInboxHubKey() {
   try { CalendarApp.getDefaultCalendar(); } catch (e) { /* only to request Calendar access */ }
   var key = 'ihdb_' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty(KEY_PROPERTY, key);
-  var text = 'Your Orbit Drive key (paste it into the Orbit setup page; keep it private):\n\n' + key;
+  var text = 'Your Rora Drive key (paste it into the Rora setup page; keep it private):\n\n' + key;
   try { SpreadsheetApp.getUi().alert(text); } catch (e) { Logger.log(text); }
   return key;
 }
 
 function doGet() {
-  return json({ ok: true, app: 'inbox-hub-drive-bridge', version: BRIDGE_VERSION, message: 'Orbit Drive bridge is running. Orbit talks to it with your key.' });
+  return json({ ok: true, app: 'inbox-hub-drive-bridge', version: BRIDGE_VERSION, message: 'Rora Drive bridge is running. Rora talks to it with your key.' });
 }
 
 function doPost(e) {

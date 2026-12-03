@@ -9,7 +9,7 @@ import { defaultLabel } from '../server/setup-core.mjs';
 import { adoptBundledLicense, fullVersionInstalled, markFullInstalled } from '../server/update-install.mjs';
 import { loadConfig, saveConfig } from '../server/config.mjs';
 
-const home = () => { process.env.INBOX_HUB_HOME = mkdtempSync(join(tmpdir(), 'orbit-ease-')); };
+const home = () => { process.env.INBOX_HUB_HOME = mkdtempSync(join(tmpdir(), 'rora-ease-')); };
 
 test('inbox name is optional: business name from a custom domain, the address for personal mail', () => {
   assert.equal(defaultLabel('hello@ridgeroofing.com'), 'Ridgeroofing');
@@ -22,7 +22,7 @@ test('inbox name is optional: business name from a custom domain, the address fo
 test('the license key inside a buyer installer is saved on first run, once', () => {
   home();
   saveConfig({ oauthClients: {}, accounts: [] });
-  const dir = mkdtempSync(join(tmpdir(), 'orbit-lic-'));
+  const dir = mkdtempSync(join(tmpdir(), 'rora-lic-'));
   const file = join(dir, 'license.json');
   writeFileSync(file, JSON.stringify({ license: 'ihub aaaa bbbb cccc dddd eeee' }));
   assert.equal(adoptBundledLicense({ file }), 'IHUB-AAAA-BBBB-CCCC-DDDD-EEEE');

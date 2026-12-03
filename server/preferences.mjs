@@ -1,4 +1,4 @@
-// Owner preferences that make Orbit act like a chief of staff: VIPs and house rules.
+// Owner preferences that make Rora act like a chief of staff: VIPs and house rules.
 // Kept with the inboxes in accounts.json and included in export, so a hosted copy has them too.
 
 import { loadConfig, saveConfig } from './config.mjs';

@@ -23,4 +23,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/inbox-hub.mcpb dist/inbox-hub-selfhost.zip --title "Orbit $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/inbox-hub.mcpb dist/inbox-hub-selfhost.zip --title "Rora $GITHUB_REF_NAME" --generate-notes

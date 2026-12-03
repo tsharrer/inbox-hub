@@ -312,7 +312,7 @@ function driveError(status, data, label) {
     return new Error('The Google Drive API is turned off in your Google Cloud project. Turn it on at https://console.cloud.google.com/apis/library/drive.googleapis.com (same project as your Google sign-in app), wait a minute and try again.');
   }
   if (status === 401 || /insufficient|SCOPE_INSUFFICIENT/i.test(reasons) || /insufficient (authentication )?scopes?/i.test(message)) {
-    return new Error(`Google Drive access wasn't granted for "${label}". On the Orbit setup page, add Google Drive to it (Drive bridge), or reconnect it with "Sign in with Google" and allow Google Drive.`);
+    return new Error(`Google Drive access wasn't granted for "${label}". On the Rora setup page, add Google Drive to it (Drive bridge), or reconnect it with "Sign in with Google" and allow Google Drive.`);
   }
   if (status === 404) return new Error(`Drive file or folder not found in "${label}" (or this account can't see it).`);
   return new Error(`Google Drive ${status}: ${message}`);
