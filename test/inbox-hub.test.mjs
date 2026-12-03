@@ -512,7 +512,7 @@ describe('mcp server', () => {
     });
     try {
       const init = await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
-      assert.equal(init.result.serverInfo.name, 'inbox-hub');
+      assert.equal(init.result.serverInfo.name, 'rora');
       assert.equal(init.result.protocolVersion, '2025-06-18');
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
       const list = await call(2, 'tools/list', {});

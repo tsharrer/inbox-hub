@@ -117,7 +117,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
         return reply({
           protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
           capabilities: { tools: {} },
-          serverInfo: { name: 'inbox-hub-cloud', version: VERSION },
+          serverInfo: { name: 'rora', version: VERSION },
           instructions: INSTRUCTIONS,
         });
       case 'ping': return reply({});
