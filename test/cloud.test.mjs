@@ -244,3 +244,109 @@ describe('inbox cloud, hosted for a customer (KV + /setup)', () => {
     assert.equal(res.status, 404);
   });
 });
+
+describe('Rora Cloud hosted by Better Monday (many buyers on one Worker)', () => {
+  const origin = 'https://cloud.rora.example.test';
+  const kv = new Map();
+  const secret = randomBytes(36).toString('base64');
+  const statusCalls = [];
+  let paid = { active: true, paid_until: 2000000000 };
+  let clock = new Date('2026-12-03T12:00:00Z');
+  const env = {
+    SIGNING_KEY: randomBytes(36).toString('base64'),
+    RORA_CLOUD_SECRET: secret,
+    RORA_CLOUD_STATUS_URL: 'https://site.example.test/api/rora-cloud/status',
+    INBOX_STORE: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } },
+  };
+  const fetchImpl = async (url, init) => {
+    statusCalls.push(JSON.parse(init.body));
+    return Response.json(paid);
+  };
+  const app = createApp({ fetchImpl, now: () => clock });
+  const call = (path, init = {}) => app.fetch(new Request(`${origin}${path}`, init), env);
+  const tidA = 'tenantAAAAAAAAAAAAAAAA';
+  const tidB = 'tenantBBBBBBBBBBBBBBBB';
+  const setupLink = (tid, sub) => sign(secret, { typ: 'rora-cloud-setup', tid, sub, exp: Math.floor(clock.getTime() / 1000) + 3600 });
+  const value = (label, pw) => Buffer.from(JSON.stringify({ version: 1, oauthClients: {}, accounts: [{ id: label.toLowerCase(), label, provider: 'imap', email: `me@${label}.test`, password: pw, imap: { host: 'mock.test', port: 1 } }] })).toString('base64');
+
+  async function connect(tid, passphrase) {
+    const { client_id: clientId } = await (await call(`/t/${tid}/register`, { method: 'POST', body: JSON.stringify({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) })).json();
+    const verifier = b64u(randomBytes(32));
+    const params = { response_type: 'code', client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: b64u(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256' };
+    const auth = await call(`/t/${tid}/authorize`, { method: 'POST', body: new URLSearchParams({ ...params, passphrase }), redirect: 'manual' });
+    if (auth.status !== 302) return { status: auth.status };
+    const code = new URL(auth.headers.get('location')).searchParams.get('code');
+    const tok = await (await call(`/t/${tid}/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: params.redirect_uri, code_verifier: verifier }) })).json();
+    return { token: tok.access_token };
+  }
+  const listInboxes = async (tid, token) => (await call(`/t/${tid}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_inboxes', arguments: {} } }) })).json();
+
+  test('discovery works at the per-buyer address', async () => {
+    const res = await (await call(`/.well-known/oauth-protected-resource/t/${tidA}/mcp`)).json();
+    assert.equal(res.resource, `${origin}/t/${tidA}/mcp`);
+    assert.deepEqual(res.authorization_servers, [`${origin}/t/${tidA}`]);
+    const as = await (await call(`/.well-known/oauth-authorization-server/t/${tidA}`)).json();
+    assert.equal(as.token_endpoint, `${origin}/t/${tidA}/token`);
+    const unauth = await call(`/t/${tidA}/mcp`, { method: 'POST', body: '{}' });
+    assert.equal(unauth.status, 401);
+    assert.match(unauth.headers.get('www-authenticate'), new RegExp(`/t/${tidA}/\\.well-known/oauth-protected-resource`));
+    assert.equal((await call(`/t/${tidA}/.well-known/oauth-protected-resource`)).status, 200);
+    assert.equal((await call('/mcp', { method: 'POST' })).status, 404);
+  });
+
+  test('each buyer sets up with their own link, and buyers stay apart', async () => {
+    const post = (tid, fields) => call(`/t/${tid}/setup`, { method: 'POST', body: new URLSearchParams(fields) });
+    const linkA = await setupLink(tidA, 'sub_A');
+    assert.match(await (await call(`/t/${tidA}/setup?code=${encodeURIComponent(linkA)}`)).text(), /type="hidden" name="setup_code"/);
+    // B's link doesn't open A's setup, and a forged link fails.
+    assert.equal((await post(tidA, { setup_code: await setupLink(tidB, 'sub_B'), new_passphrase: 'a'.repeat(20), new_passphrase2: 'a'.repeat(20), accounts: value('Alpha', 'alpha-pw') })).status, 401);
+    assert.equal((await post(tidA, { setup_code: await sign(randomBytes(36).toString('base64'), { typ: 'rora-cloud-setup', tid: tidA, sub: 'sub_A' }), new_passphrase: 'a'.repeat(20), new_passphrase2: 'a'.repeat(20), accounts: value('Alpha', 'alpha-pw') })).status, 401);
+    assert.equal((await post(tidA, { setup_code: linkA, new_passphrase: 'alpha-passphrase-long', new_passphrase2: 'alpha-passphrase-long', accounts: value('Alpha', 'alpha-pw') })).status, 200);
+    assert.equal((await post(tidB, { setup_code: await setupLink(tidB, 'sub_B'), new_passphrase: 'bravo-passphrase-long', new_passphrase2: 'bravo-passphrase-long', accounts: value('Bravo', 'bravo-pw') })).status, 200);
+    // The link only works once.
+    assert.equal((await post(tidA, { setup_code: linkA, new_passphrase: 'c'.repeat(20), new_passphrase2: 'c'.repeat(20), accounts: value('Evil', 'x') })).status, 401);
+
+    // Stored per tenant, encrypted, with the subscription id.
+    assert.equal(kv.get(`t:${tidA}:sub`), 'sub_A');
+    assert.equal(kv.get(`t:${tidA}:accounts`).includes('alpha-pw'), false);
+
+    const a = await connect(tidA, 'alpha-passphrase-long');
+    assert.deepEqual(JSON.parse((await listInboxes(tidA, a.token)).result.content[0].text).inboxes.map((i) => i.label), ['Alpha']);
+    // A's passphrase doesn't open B, and A's token doesn't work at B's address.
+    assert.equal((await connect(tidB, 'alpha-passphrase-long')).status, 401);
+    assert.equal((await call(`/t/${tidB}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${a.token}` }, body: '{}' })).status, 401);
+    const b = await connect(tidB, 'bravo-passphrase-long');
+    assert.deepEqual(JSON.parse((await listInboxes(tidB, b.token)).result.content[0].text).inboxes.map((i) => i.label), ['Bravo']);
+  });
+
+  test('a lapsed plan pauses the tools after the grace period, and renewing turns them back on', async () => {
+    const a = await connect(tidA, 'alpha-passphrase-long');
+    const nowS = Math.floor(clock.getTime() / 1000);
+    paid = { active: false, paid_until: nowS - 3 * 86400 };
+    kv.delete(`t:${tidA}:status`);
+    assert.equal((await listInboxes(tidA, a.token)).result.isError, undefined, 'still inside the 7-day grace');
+    assert.equal(statusCalls.at(-1).token.split('.').length, 2);
+
+    paid = { active: false, paid_until: nowS - 10 * 86400 };
+    kv.delete(`t:${tidA}:status`);
+    const paused = (await listInboxes(tidA, a.token)).result;
+    assert.equal(paused.isError, true);
+    assert.match(paused.content[0].text, /isn.t active, so Rora is paused/);
+
+    // Cached for 12 hours, then checked again.
+    const before = statusCalls.length;
+    await listInboxes(tidA, a.token);
+    assert.equal(statusCalls.length, before);
+    paid = { active: true, paid_until: nowS + 365 * 86400 };
+    clock = new Date(clock.getTime() + 13 * 60 * 60 * 1000);
+    assert.equal((await listInboxes(tidA, a.token)).result.isError, undefined);
+  });
+
+  test('if the website is unreachable, the last known answer stands', async () => {
+    const down = createApp({ fetchImpl: async () => { throw new Error('offline'); }, now: () => new Date(clock.getTime() + 48 * 60 * 60 * 1000) });
+    kv.delete(`t:${tidB}:status`);
+    const b = await connect(tidB, 'bravo-passphrase-long');
+    const res = await (await down.fetch(new Request(`${origin}/t/${tidB}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${b.token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_inboxes', arguments: {} } }) }), env)).json();
+    assert.equal(res.result.isError, undefined);
+  });
+});

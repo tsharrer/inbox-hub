@@ -1,0 +1,20 @@
+{
+  // Rora Cloud hosted by Better Monday: ONE Worker for every Rora Cloud subscriber.
+  // Not for buyers (they self-host with cloud/wrangler.jsonc). See "Rora Cloud by Better Monday" in cloud/README.md.
+  //
+  // Secrets (npx wrangler secret put NAME --config cloud/wrangler.hosted.jsonc):
+  //   SIGNING_KEY        48+ random characters. Never rotate: it also decrypts every buyer's saved inboxes.
+  //   RORA_CLOUD_SECRET  48+ random characters, the SAME value as the website's RORA_CLOUD_SECRET.
+  "name": "rora-cloud",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-10-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    "RORA_CLOUD_STATUS_URL": "https://bettermondayservices.com/api/rora-cloud/status",
+    "RORA_CLOUD_RENEW_TEXT": "Renew at https://bettermondayservices.com/inbox-hub#pricing or email hello@bettermondayservices.com."
+  },
+  "kv_namespaces": [{ "binding": "INBOX_STORE", "id": "REPLACE_WITH_ID_FROM: npx wrangler kv namespace create RORA_CLOUD_STORE" }]
+}

@@ -92,6 +92,11 @@ export async function setupAllowed(env, { setupCode, passphrase }) {
   if (hasPassphrase) {
     return await checkPassphrase(env, passphrase) ? { ok: true, update: true } : { ok: false, reason: 'Type your current passphrase to update your inboxes.' };
   }
+  if (env.TENANT) {
+    // Rora Cloud for many subscribers: the one-time link from the seller's welcome page.
+    const sub = await env.TENANT.checkSetupCode(setupCode);
+    return sub ? { ok: true, update: false, sub } : { ok: false, reason: 'That setup link is not right or has expired. Open it again from your Rora Cloud welcome page.' };
+  }
   if (!env.SETUP_CODE || String(env.SETUP_CODE).length < 16) return { ok: false, reason: 'This server has no setup code yet. Ask whoever hosts it.' };
   return await sameSecret(setupCode, env.SETUP_CODE) ? { ok: true, update: false } : { ok: false, reason: 'That setup code is not right.' };
 }

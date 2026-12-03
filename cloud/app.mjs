@@ -8,6 +8,7 @@ import { checkPassphrase, loadAccounts, parseAccountsValue, passphraseIsSet, sav
 import { createTools } from '../server/tools.mjs';
 import { VERSION } from '../server/version.mjs';
 import { CHIEF_INSTRUCTIONS } from '../server/chief.mjs';
+import { isMultiTenant, tenantEnv, tenantRoute } from './tenants.mjs';
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SCOPE = 'inbox';
@@ -64,7 +65,7 @@ h1{font-size:24px;margin:0 0 4px}p{color:var(--muted);margin:0 0 16px}label{disp
 input,textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}textarea{font-size:12px;min-height:90px}
 button{margin-top:18px;width:100%;font:inherit;font-weight:600;padding:10px;border-radius:10px;border:0;background:var(--accent);color:#fff;cursor:pointer}.bad{color:var(--bad)}.ok{color:var(--ok)}code{word-break:break-all}</style>`;
 
-function setupPage({ problem, done, connectorUrl, hasPassphrase }) {
+function setupPage({ problem, done, connectorUrl, hasPassphrase, setupCode }) {
   if (done) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rora Cloud setup</title>${STYLE}</head>
 <body><main><div class="card"><h1>You're set up</h1><p class="ok">${esc(done)}</p>
@@ -80,7 +81,7 @@ function setupPage({ problem, done, connectorUrl, hasPassphrase }) {
 ${problem ? `<p class="bad">${esc(problem)}</p>` : ''}<form method="post" action="/setup">
 ${hasPassphrase
     ? '<label for="cur">Your passphrase</label><input id="cur" name="passphrase" type="password" autocomplete="current-password" required>'
-    : `<label for="code">Setup code <span class="hint">(from whoever hosts this for you)</span></label><input id="code" name="setup_code" autocomplete="off" required>
+    : `${setupCode ? `<input type="hidden" name="setup_code" value="${esc(setupCode)}">` : '<label for="code">Setup code <span class="hint">(from whoever hosts this for you)</span></label><input id="code" name="setup_code" autocomplete="off" required>'}
 <label for="new">Choose a passphrase <span class="hint">(at least 16 characters; a few random words is easiest)</span></label><input id="new" name="new_passphrase" type="password" autocomplete="new-password" minlength="16" required>
 <label for="new2">Type it again</label><input id="new2" name="new_passphrase2" type="password" autocomplete="new-password" minlength="16" required>`}
 <label for="acc">Your inboxes <span class="hint">(on your computer, open Rora setup → Where Rora runs → Create and copy, then paste here)</span></label>
@@ -150,7 +151,9 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
     if (request.method !== 'POST') return new Response('Use POST for MCP requests.', { status: 405, headers: { allow: 'POST' } });
     let body;
     try { body = await request.json(); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
-    const tools = toolsFor(env, await loadAccounts(env));
+    let tools = toolsFor(env, await loadAccounts(env));
+    const plan = env.TENANT ? await env.TENANT.status() : { active: true };
+    if (!plan.active) tools = tools.map((t) => ({ ...t, handler: async () => { throw new Error(plan.message); } }));
     if (Array.isArray(body)) {
       const results = (await Promise.all(body.map((m) => rpc(m, tools)))).filter(Boolean);
       return results.length ? json(200, results) : new Response(null, { status: 202 });
@@ -243,15 +246,16 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
     return oauthError(400, 'unsupported_grant_type', 'Use authorization_code or refresh_token.');
   }
 
-  async function setup(request, env, origin) {
+  async function setup(request, env, origin, url) {
     const hasPassphrase = env.INBOX_STORE ? Boolean(await env.INBOX_STORE.get('passphrase')) : false;
     if (!env.INBOX_STORE) return html(404, setupPage({ problem: 'This server is set up by its owner with secrets; there is nothing to do here.', hasPassphrase: true }));
-    if (request.method !== 'POST') return html(200, setupPage({ hasPassphrase }));
+    const setupCode = env.TENANT ? (url.searchParams.get('code') || '') : '';
+    if (request.method !== 'POST') return html(200, setupPage({ hasPassphrase, setupCode }));
     const form = Object.fromEntries(new URLSearchParams(await request.text()));
     const allowed = await setupAllowed(env, { setupCode: form.setup_code, passphrase: form.passphrase });
     if (!allowed.ok) {
       await new Promise((r) => setTimeout(r, 750));
-      return html(401, setupPage({ problem: allowed.reason, hasPassphrase }));
+      return html(401, setupPage({ problem: allowed.reason, hasPassphrase, setupCode: form.setup_code && env.TENANT ? form.setup_code : '' }));
     }
     let config;
     try { config = parseAccountsValue(form.accounts); } catch (error) { return html(400, setupPage({ problem: error.message, hasPassphrase })); }
@@ -262,6 +266,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
       await savePassphrase(env, pass);
     }
     await saveAccounts(env, config);
+    if (allowed.sub) await env.INBOX_STORE.put('sub', allowed.sub);
     const labels = config.accounts.map((a) => a.label).join(', ');
     return html(200, setupPage({ done: `Saved ${config.accounts.length} inbox${config.accounts.length === 1 ? '' : 'es'}: ${labels}.`, connectorUrl: `${origin}/mcp` }));
   }
@@ -269,10 +274,28 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
-      const origin = url.origin;
-      const route = `${request.method} ${url.pathname.replace(/\/$/, '') || '/'}`;
+      if (isMultiTenant(env)) {
+        const tenant = tenantRoute(url.pathname);
+        if (!tenant) {
+          return url.pathname === '/'
+            ? new Response('Rora Cloud. Your private address is on your Rora Cloud welcome page.\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+            : new Response('Not found', { status: 404 });
+        }
+        try {
+          const tenv = await tenantEnv(env, tenant.tid, { fetchImpl: fetchImpl ?? globalThis.fetch, now });
+          return await serve(request, tenv, `${url.origin}/t/${tenant.tid}`, tenant.path, url);
+        } catch (error) {
+          return json(500, { error: 'server_error', error_description: error.message });
+        }
+      }
+      return serve(request, env, url.origin, url.pathname, url);
+    },
+  };
+
+  async function serve(request, env, origin, pathname, url) {
+      const route = `${request.method} ${pathname.replace(/\/$/, '') || '/'}`;
       try {
-        if (url.pathname === '/mcp') return await handleMcp(request, env, origin);
+        if (pathname === '/mcp') return await handleMcp(request, env, origin);
         switch (route) {
           case 'GET /.well-known/oauth-protected-resource':
           case 'GET /.well-known/oauth-protected-resource/mcp':
@@ -294,7 +317,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
           case 'POST /authorize': return await authorize(request, env);
           case 'POST /token': return await token(request, env);
           case 'GET /setup':
-          case 'POST /setup': return await setup(request, env, origin);
+          case 'POST /setup': return await setup(request, env, origin, url);
           case 'GET /':
             return new Response('Rora Cloud (private). Add this address followed by /mcp as a custom connector in Claude, ChatGPT or Perplexity.\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
           default:
@@ -303,6 +326,5 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
       } catch (error) {
         return json(500, { error: 'server_error', error_description: error.message });
       }
-    },
-  };
+  }
 }

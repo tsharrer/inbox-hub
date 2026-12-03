@@ -44,6 +44,17 @@ Run one Worker per customer so nobody shares a server. The customer uploads thei
 
 Inbox sign-ins are stored encrypted (AES-GCM, with a key derived from `SIGNING_KEY`). The passphrase is stored only as a salted PBKDF2 hash. Be honest with customers: the host holds both the encrypted data and the key.
 
+## Hosting many subscribers on one Worker
+
+This is how the seller hosts Rora Cloud as a paid plan. It is the same app with a multi-tenant switch, turned on when the Worker has both `RORA_CLOUD_SECRET` and the `INBOX_STORE` KV binding. Config: `cloud/wrangler.hosted.jsonc`.
+
+- Each subscriber has a private address `https://<host>/t/<id>/mcp`. The seller's welcome page gives them that address and a one-time setup link (`/t/<id>/setup?code=...`), both signed with `RORA_CLOUD_SECRET`, which the website and this Worker share. On the setup page they paste their inboxes from the desktop app and choose their own passphrase; the link stops working after that.
+- Isolation: KV keys are prefixed `t:<id>:`, and each subscriber gets a signing key derived from `SIGNING_KEY` and their id. It signs their sign-in tokens and encrypts their inboxes, so one subscriber's passphrase, tokens or data never open another's.
+- Billing: setup saves the Stripe subscription id. At most twice a day the Worker asks the website (`RORA_CLOUD_STATUS_URL`) whether it's paid. After a lapse plus 7 days' grace the tools answer with a renewal message instead of results; saved inboxes are kept. If the website can't be reached, the last known answer stands.
+- Honesty with buyers: the host holds the encrypted sign-ins and the key. App passwords (not Google sign-in) keep this out of Google's OAuth review.
+
+One-time deploy (owner, from this repo): `npx wrangler kv namespace create RORA_CLOUD_STORE`, paste the id into `cloud/wrangler.hosted.jsonc`, `npx wrangler deploy --config cloud/wrangler.hosted.jsonc`, then set the two secrets. Put the Worker's address in the seller website's `RORA_CLOUD_URL` and the same `RORA_CLOUD_SECRET` there.
+
 ## How it works
 
 - `/mcp`: the same Rora tools as the desktop, minus the setup page, over MCP Streamable HTTP.
