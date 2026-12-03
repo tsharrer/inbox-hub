@@ -33,7 +33,7 @@ const walk = (p) => (statSync(p).isDirectory() ? readdirSync(p).flatMap((n) => w
 
 test('free build: no paid code, and the server it ships lists only email tools', () => {
   const out = buildFree(mkdtempSync(join(tmpdir(), 'ih-free-')));
-  for (const gone of ['cloud', 'drive-bridge', 'server/ics.mjs', 'test', 'scripts']) assert.ok(!existsSync(join(out, gone)), `${gone} leaked`);
+  for (const gone of ['cloud', 'drive-bridge', 'server/ics.mjs', 'test', 'scripts', 'bin']) assert.ok(!existsSync(join(out, gone)), `${gone} leaked`);
   assert.match(readFileSync(join(out, 'server/edition.mjs'), 'utf8'), /'free'/);
   assert.doesNotMatch(readFileSync(join(out, 'server/providers/drive.mjs'), 'utf8'), /googleapis/);
   for (const file of walk(out).filter((f) => /\.(mjs|html)$/.test(f))) {
@@ -43,6 +43,8 @@ test('free build: no paid code, and the server it ships lists only email tools',
   for (const file of walk(out)) assert.doesNotMatch(readFileSync(file, 'utf8'), /IHUB_LICENSE_SECRET|sk_live_|ihdb_[A-Za-z0-9]{10}/, file);
   const plugin = JSON.parse(readFileSync(join(out, '.claude-plugin/plugin.json'), 'utf8'));
   assert.equal(plugin.name, 'rora-by-better-monday');
+  assert.match(readFileSync(join(out, 'server/branding.mjs'), 'utf8'), /export const UPDATES = null;/, 'the free edition never phones home');
+  assert.equal(JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')).bin, undefined);
 
   const input = [
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },

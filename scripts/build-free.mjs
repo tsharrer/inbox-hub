@@ -17,7 +17,8 @@ const stubs = join(root, 'scripts', 'free-edition');
 export const FREE_NAME = 'rora-by-better-monday';
 export const FREE_DISPLAY_NAME = 'Rora by Better Monday (Free)';
 
-const COPY = ['LICENSE', '.mcp.json', 'bin', 'server', 'commands', 'skills', '.claude-plugin/icon.png'];
+// No bin/ (the CLI): the free plugin is set up from the setup page only.
+const COPY = ['LICENSE', '.mcp.json', 'server', 'commands', 'skills', '.claude-plugin/icon.png'];
 const REPLACE = {
   'server/edition.mjs': 'edition.mjs',
   'server/drive-tools.mjs': 'drive-tools.mjs',
@@ -25,6 +26,7 @@ const REPLACE = {
   'server/providers/caldav.mjs': 'caldav.mjs',
   'server/providers/calendars.mjs': 'calendars.mjs',
   'server/calendar-tools.mjs': 'calendar-tools.mjs',
+  'server/env-credentials.mjs': 'env-credentials.mjs',
   'README.md': 'README.md',
   'LICENSE': 'LICENSE',
 };
@@ -34,6 +36,7 @@ const PAID_MARKERS = [
   /slides_edit|sheets_edit|forms_edit|docs_edit|calendar_edit|name: 'calendar_events'/,
   /googleapis\.com\/drive|auth\/drive|calendar\/v3|auth\/calendar|calendarView|Calendars\.Read/,
   /BEGIN:VCALENDAR|calendar-query|expandEvents/,
+  /process\.env\.INBOX_HUB_(ACCOUNTS|GOOGLE|MICROSOFT)|bettermondayservices\.com\/api/,
 ];
 
 function walk(path) {
@@ -47,6 +50,11 @@ export function buildFree(out = join(root, 'dist', 'free')) {
   for (const name of COPY) cpSync(join(root, name), join(out, name), { recursive: true });
   for (const name of PAID_ONLY) rmSync(join(out, name), { force: true });
   for (const [target, stub] of Object.entries(REPLACE)) writeFileSync(join(out, target), readFileSync(join(stubs, stub)));
+  // The free edition never contacts Better Monday: no update or license checks.
+  const branding = join(out, 'server', 'branding.mjs');
+  const brandingText = readFileSync(branding, 'utf8').replace(/export const UPDATES = \{[\s\S]*?\n\};/, 'export const UPDATES = null;');
+  if (!/export const UPDATES = null;/.test(brandingText)) throw new Error('could not turn off update checks in the free build');
+  writeFileSync(branding, brandingText);
   // Setup page text about calendars and Drive is marked <!--full-->...<!--/full--> and cut out here.
   const page = join(out, 'server', 'setup-page.html');
   writeFileSync(page, readFileSync(page, 'utf8').replace(/<!--full-->[\s\S]*?<!--\/full-->/g, ''));
@@ -55,11 +63,11 @@ export function buildFree(out = join(root, 'dist', 'free')) {
   const description = 'Everything in your orbit. Every email inbox in Claude at once: Gmail, Outlook/Microsoft 365, iCloud, Yahoo and any IMAP. Search, triage, follow-ups and drafts in your voice, labeled by inbox. Sign-ins stay on your computer.';
   writeFileSync(join(out, 'package.json'), `${JSON.stringify({
     name: FREE_NAME, version: pkg.version, description, type: 'module', license: pkg.license, private: true,
-    author: pkg.author, bin: pkg.bin, engines: pkg.engines,
+    author: pkg.author, engines: pkg.engines,
   }, null, 2)}\n`);
   const plugin = JSON.parse(readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
   writeFileSync(join(out, '.claude-plugin', 'plugin.json'), `${JSON.stringify({
-    ...plugin, name: FREE_NAME, displayName: FREE_DISPLAY_NAME, description, license: 'SEE LICENSE IN LICENSE',
+    ...plugin, network: undefined, name: FREE_NAME, displayName: FREE_DISPLAY_NAME, description, license: 'SEE LICENSE IN LICENSE',
     keywords: ['email', 'gmail', 'outlook', 'imap', 'inbox', 'triage'],
   }, null, 2)}\n`);
   writeFileSync(join(out, '.claude-plugin', 'marketplace.json'), `${JSON.stringify({
@@ -77,7 +85,7 @@ export function buildFree(out = join(root, 'dist', 'free')) {
     return PAID_MARKERS.filter((re) => re.test(text)).map((re) => `${rel} matches ${re}`);
   });
   if (leaks.length) throw new Error(`Paid code found in the free build:\n${leaks.join('\n')}`);
-  for (const name of ['cloud', 'drive-bridge', 'server/ics.mjs']) {
+  for (const name of ['cloud', 'drive-bridge', 'server/ics.mjs', 'bin']) {
     if (existsSync(join(out, name))) throw new Error(`${name} must not be in the free build`);
   }
   return out;
