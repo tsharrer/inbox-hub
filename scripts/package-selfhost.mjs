@@ -24,7 +24,11 @@ export const DRIVE_BRIDGE_TEMPLATE = null;
 export const MICROSOFT_CLIENT_ID = null;
 `;
 
+// Only the seller deploys this one; buyers self-host with cloud/wrangler.jsonc.
+const SELLER_ONLY = new Set(['cloud/wrangler.hosted.jsonc']);
+
 function walk(path) {
+  if (SELLER_ONLY.has(relative(root, path).split('\\').join('/'))) return [];
   if (statSync(path).isDirectory()) return readdirSync(path).sort().flatMap((name) => walk(join(path, name)));
   return [path];
 }
