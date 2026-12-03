@@ -130,7 +130,7 @@ function allTools({ fetchImpl, connect, now = () => new Date(), env = process.en
   function checkSend(account, args) {
     if (env.INBOX_HUB_DISABLE_SEND === '1') throw new Error('Sending is disabled on this computer (INBOX_HUB_DISABLE_SEND=1). Create a draft instead.');
     if (!account.allowSend) {
-      throw new Error(`Sending is turned off for "${account.label}". Create a draft instead, or the owner can run: inbox-hub allow-send "${account.label}"`);
+      throw new Error(`Sending is turned off for "${account.label}". Create a draft instead, or the owner can turn on sending for this inbox on the Rora setup page.`);
     }
     if (args.confirm !== true) throw new Error('Set confirm: true only after the user approved this exact email.');
     const allowed = (account.sendOnlyTo ?? []).map((a) => a.toLowerCase());

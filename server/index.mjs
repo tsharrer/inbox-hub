@@ -16,7 +16,7 @@ if (EDITION === 'full') { adoptBundledLicense(); markFullInstalled(); }
 const freeTools = EDITION === 'free' ? createTools() : null;
 
 const server = createMcpServer({
-  name: 'inbox-hub',
+  name: 'rora',
   version: pkg.version,
   instructions: [
     EDITION === 'free'

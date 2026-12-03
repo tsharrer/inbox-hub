@@ -164,7 +164,7 @@ describe('inbox cloud', () => {
 
     const mcp = (message) => call('/mcp', { method: 'POST', headers: { authorization: `Bearer ${refreshed.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify(message) });
     const init = await (await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).json();
-    assert.equal(init.result.serverInfo.name, 'inbox-hub-cloud');
+    assert.equal(init.result.serverInfo.name, 'rora');
     assert.equal((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
 
     const list = await (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
