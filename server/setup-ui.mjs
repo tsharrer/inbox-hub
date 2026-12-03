@@ -104,7 +104,7 @@ export function startSetupServer({ port = 0, open = true, idleMinutes = 30, core
 
     if (req.method === 'GET' && url.pathname === '/') {
       if (url.searchParams.get('t') !== token) {
-        send(403, '<!doctype html><meta charset="utf-8"><title>Orbit</title><p style="font-family:system-ui;margin:3rem">This setup link has expired. Ask Claude to "open Orbit setup" again.</p>', 'text/html; charset=utf-8');
+        send(403, '<!doctype html><meta charset="utf-8"><title>Rora</title><p style="font-family:system-ui;margin:3rem">This setup link has expired. Ask Claude to "open Rora setup" again.</p>', 'text/html; charset=utf-8');
         return;
       }
       send(200, SETUP_PAGE, 'text/html; charset=utf-8');

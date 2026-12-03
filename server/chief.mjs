@@ -120,7 +120,7 @@ export function unsubscribeLink(header) {
   return targets.find((t) => /^https:\/\//i.test(t)) ?? targets.find((t) => /^mailto:/i.test(t)) ?? null;
 }
 
-// Shared guidance for every Orbit server (desktop and cloud), so Claude acts as a
+// Shared guidance for every Rora server (desktop and cloud), so Claude acts as a
 // chief of staff even where the briefing skill is not installed.
 export const CHIEF_INSTRUCTIONS = [
   'Act as the owner\'s email chief of staff. list_inboxes returns their VIPs, house rules and snippets: always follow the house rules, put VIP mail first, and use snippets (adapted, never pasted blindly) when drafting.',

@@ -14,8 +14,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const stubs = join(root, 'scripts', 'free-edition');
 
 // The listing name is permanent once published. Change it here before the first submission.
-export const FREE_NAME = 'orbit';
-export const FREE_DISPLAY_NAME = 'Orbit Free';
+export const FREE_NAME = 'rora';
+export const FREE_DISPLAY_NAME = 'Rora Free';
 
 const COPY = ['LICENSE', '.mcp.json', 'bin', 'server', 'commands', 'skills', '.claude-plugin/icon.png'];
 const REPLACE = {

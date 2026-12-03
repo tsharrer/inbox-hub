@@ -4,7 +4,7 @@
 
 import { DriveClient, bridgeEdit, bridgeFetch } from './providers/drive.mjs';
 
-const NOT_GOOGLE = (acct) => `"${acct.label}" has no Google Drive connected. On the Orbit setup page, click "Add Google Drive" under that inbox (a small script in your own Google account, set up like an app password), or reconnect it with "Sign in with Google".`;
+const NOT_GOOGLE = (acct) => `"${acct.label}" has no Google Drive connected. On the Rora setup page, click "Add Google Drive" under that inbox (a small script in your own Google account, set up like an app password), or reconnect it with "Sign in with Google".`;
 
 // Drive comes from "Sign in with Google" (provider gmail) or from a Drive bridge the owner
 // deployed in their own Google account (account.driveBridge), whatever the mail connection.
@@ -12,7 +12,7 @@ export const hasDrive = (acct) => acct.provider === 'gmail' || Boolean(acct.driv
 
 const KIND = { slides: 'Slides', docs: 'Docs', sheets: 'Sheets', forms: 'Forms', calendar: 'Calendar' };
 
-const NO_DRIVE = 'No inbox has Google Drive connected yet. On the Orbit setup page, click "Add Google Drive" under a Google inbox.';
+const NO_DRIVE = 'No inbox has Google Drive connected yet. On the Rora setup page, click "Add Google Drive" under a Google inbox.';
 
 export function driveTools({ loadConfig, requireAccounts, selectAccounts, findAccount, withProvider, multiAccountProp, fetchImpl = globalThis.fetch }) {
   const driveAccountProp = {

@@ -1,4 +1,4 @@
-# Orbit
+# Rora
 
 Claude plugin / MCP server that connects several email inboxes at once. Sold or given away
 by Better Monday Services; each buyer runs it on their own computer with their own inboxes.

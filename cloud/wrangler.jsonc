@@ -1,11 +1,11 @@
 {
-  // Orbit Cloud: your own hosted Orbit, so Claude can use your inboxes on the web,
+  // Rora Cloud: your own hosted Rora, so Claude can use your inboxes on the web,
   // desktop app and phone with your computer off. See cloud/README.md.
   //
   // Secrets (npx wrangler secret put NAME --config cloud/wrangler.jsonc):
   //   SIGNING_KEY         48+ random characters (changing it signs every device out)
   //   OWNER_PASSPHRASE    16+ characters, typed once per device when connecting Claude
-  //   INBOX_HUB_ACCOUNTS  from the desktop setup page: Where Orbit runs → Create and copy
+  //   INBOX_HUB_ACCOUNTS  from the desktop setup page: Where Rora runs → Create and copy
   //
   // Hosting it for someone else instead? Uncomment kv_namespaces, set SIGNING_KEY and a
   // SETUP_CODE, and send them to /setup; see "Hosting for a customer" in the README.
