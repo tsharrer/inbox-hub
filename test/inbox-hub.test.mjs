@@ -11,7 +11,7 @@ import { saveConfig, loadConfig } from '../server/config.mjs';
 import { buildMessage, decodeHeaderValue, parseMessage } from '../server/mime.mjs';
 import { toImapSearch } from '../server/query.mjs';
 import { GmailProvider } from '../server/providers/gmail.mjs';
-import { ImapProvider } from '../server/providers/imap.mjs';
+import { ImapClient, ImapProvider, isLoopback } from '../server/providers/imap.mjs';
 import { OutlookProvider } from '../server/providers/outlook.mjs';
 import { sendSmtp } from '../server/providers/smtp.mjs';
 import { createTools } from '../server/tools.mjs';
@@ -744,4 +744,16 @@ describe('calendar', () => {
     assert.match(result.errors[0].error, /rejected the app password/);
     assert.match(result.events[1].when, /Nov 26 \(all day\)/);
   });
+});
+
+test('IMAP never sends a password unencrypted to another computer', async () => {
+  let dialed = false;
+  const connect = () => { dialed = true; throw new Error('should not dial'); };
+  for (const opts of [{ secure: false, port: 993 }, { secure: true, port: 143 }]) {
+    const client = new ImapClient({ host: 'imap.example.com', user: 'u', password: 'p', connect, ...opts });
+    await assert.rejects(client.open(), /without encryption/);
+  }
+  assert.equal(dialed, false);
+  assert.ok(isLoopback('127.0.0.1') && isLoopback('localhost') && isLoopback('[::1]'));
+  assert.ok(!isLoopback('imap.example.com') && !isLoopback('127.0.0.1.evil.test'));
 });
