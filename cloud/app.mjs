@@ -20,7 +20,7 @@ To add or remove inboxes, the owner changes them in the desktop Rora setup page,
 ${CHIEF_INSTRUCTIONS}`;
 
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), {
-  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers },
 });
 // form-action also governs where the form's redirect may land, so it must allow the
 // app's callback (browsers silently block the sign-in otherwise).
@@ -30,12 +30,22 @@ const html = (status, body, redirectUri) => {
   return new Response(body, {
     status,
     headers: {
-      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000',
       'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${back}; frame-ancestors 'none'; base-uri 'none'`,
     },
   });
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Passphrase and setup-code guesses per visitor. Uses the AUTH_LIMITER rate-limit binding
+// from wrangler.jsonc when it exists (10 tries a minute per IP); without it, only the
+// 750 ms delay after a wrong guess applies. A limiter outage never locks the owner out.
+async function tooManyGuesses(env, request) {
+  if (!env?.AUTH_LIMITER?.limit) return false;
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  try { return !(await env.AUTH_LIMITER.limit({ key: `auth:${ip}` })).success; } catch { return false; }
+}
+const slowDown = (page) => html(429, page);
 
 function oauthError(status, error, description) {
   return json(status, { error, error_description: description });
@@ -199,6 +209,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
       return Response.redirect(back.href, 302);
     }
     if (!isPost) return html(200, loginPage({ params, clientName: checked.client.name }), params.redirect_uri);
+    if (await tooManyGuesses(env, request)) return slowDown(loginPage({ params, clientName: checked.client.name, problem: 'Too many tries. Wait a minute and try again.' }));
     if (!await passphraseIsSet(env)) return html(500, loginPage({ params, problem: 'No passphrase is set up yet. Finish setup first.' }), params.redirect_uri);
     if (!await checkPassphrase(env, source.passphrase)) {
       await new Promise((r) => setTimeout(r, 750));
@@ -247,6 +258,7 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
     const hasPassphrase = env.INBOX_STORE ? Boolean(await env.INBOX_STORE.get('passphrase')) : false;
     if (!env.INBOX_STORE) return html(404, setupPage({ problem: 'This server is set up by its owner with secrets; there is nothing to do here.', hasPassphrase: true }));
     if (request.method !== 'POST') return html(200, setupPage({ hasPassphrase }));
+    if (await tooManyGuesses(env, request)) return slowDown(setupPage({ problem: 'Too many tries. Wait a minute and try again.', hasPassphrase }));
     const form = Object.fromEntries(new URLSearchParams(await request.text()));
     const allowed = await setupAllowed(env, { setupCode: form.setup_code, passphrase: form.passphrase });
     if (!allowed.ok) {
@@ -301,7 +313,8 @@ export function createApp({ connect, fetchImpl, now = () => new Date() } = {}) {
             return new Response('Not found', { status: 404 });
         }
       } catch (error) {
-        return json(500, { error: 'server_error', error_description: error.message });
+        console.error('Rora Cloud error:', error);
+        return json(500, { error: 'server_error', error_description: 'Something went wrong. Try again in a moment.' });
       }
     },
   };

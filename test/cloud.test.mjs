@@ -120,6 +120,21 @@ describe('inbox cloud', () => {
     assert.equal(await verify(env.SIGNING_KEY, await sign(env.SIGNING_KEY, { typ: 'access', exp: 1 }), 'access'), null);
   });
 
+  test('passphrase guesses are rate limited when the AUTH_LIMITER binding exists', async () => {
+    const reg = await (await call('/register', { method: 'POST', body: JSON.stringify({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) })).json();
+    const params = { response_type: 'code', client_id: reg.client_id, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: 'abc', code_challenge_method: 'S256' };
+    const keys = [];
+    const limiter = (success) => ({ limit: async ({ key }) => { keys.push(key); return { success }; } });
+    const post = (limit) => app.fetch(new Request(`${origin}/authorize`, { method: 'POST', headers: { 'cf-connecting-ip': '203.0.113.9' }, body: new URLSearchParams({ ...params, passphrase: env.OWNER_PASSPHRASE }) }), { ...env, AUTH_LIMITER: limit });
+    const blocked = await post(limiter(false));
+    assert.equal(blocked.status, 429);
+    assert.match(await blocked.text(), /Too many tries/);
+    assert.equal(keys[0], 'auth:203.0.113.9');
+    assert.equal((await post(limiter(true))).status, 302);
+    // A broken limiter never locks the owner out.
+    assert.equal((await post({ limit: async () => { throw new Error('down'); } })).status, 302);
+  });
+
   test('MCP refuses requests without a token and points to the sign-in', async () => {
     const res = await call('/mcp', { method: 'POST', body: '{}' });
     assert.equal(res.status, 401);

@@ -15,6 +15,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // At most 10 passphrase or setup-code tries a minute per visitor (free on every plan).
+  "ratelimits": [{ "name": "AUTH_LIMITER", "namespace_id": "4103", "simple": { "limit": 10, "period": 60 } }]
   // ,"kv_namespaces": [{ "binding": "INBOX_STORE", "id": "<from: npx wrangler kv namespace create INBOX_STORE>" }]
 }
